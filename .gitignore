@@ -1,0 +1,27 @@
+# Datos crudos y paquetes SEPA
+data/
+*.zip
+*.csv
+!config/canasta_ean.csv
+
+# Credenciales y secretos
+config/gcp_key.json
+.env
+*.json
+!workflows/*.json
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Spyder / editores
+.spyderproject
+.spyproject/
+.vscode/
+
+# Windows / macOS
+Thumbs.db
+.DS_Store

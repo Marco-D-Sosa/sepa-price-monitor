@@ -1,7 +1,9 @@
 services:
   n8n:
-    image: docker.n8n.io/n8nio/n8n
+    build: .
+    image: sepa-n8n:local
     container_name: n8n
+    working_dir: /workspace
     restart: unless-stopped
     ports:
       - "5678:5678"
@@ -9,9 +11,14 @@ services:
       - GENERIC_TIMEZONE=America/Argentina/Buenos_Aires
       - TZ=America/Argentina/Buenos_Aires
       - N8N_DEFAULT_BINARY_DATA_MODE=filesystem
+      - NODES_EXCLUDE=[]
+      - N8N_RESTRICT_FILE_ACCESS_TO=/workspace/data
     volumes:
       - n8n_data:/home/node/.n8n
-      - ./data:/files
+      - ./data:/workspace/data
+      - ./scripts:/workspace/scripts:ro
+      - ./config/canasta_ean.csv:/workspace/config/canasta_ean.csv:ro
+      - ${USERPROFILE}/.gcp/sepa-price-monitor.json:/workspace/config/gcp_key.json:ro
 
 volumes:
   n8n_data:

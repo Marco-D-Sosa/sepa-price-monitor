@@ -1,0 +1,245 @@
+{
+  "name": "sepa-price-monitor",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 11
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -768,
+        48
+      ],
+      "id": "507e99c2-9cc4-4327-95fb-bfdb9a5ae77d",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "events": [
+          "init"
+        ]
+      },
+      "type": "n8n-nodes-base.n8nTrigger",
+      "typeVersion": 1,
+      "position": [
+        -768,
+        -208
+      ],
+      "id": "fb1a486f-936f-4419-ac35-a5370e01f20a",
+      "name": "n8n Trigger"
+    },
+    {
+      "parameters": {
+        "url": "https://datos.produccion.gob.ar/api/3/action/package_show?id=sepa-precios",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -496,
+        -80
+      ],
+      "id": "8060c184-e854-4d23-ba7c-195920c67462",
+      "name": "Obtener catalogo SEPA"
+    },
+    {
+      "parameters": {
+        "command": "python -c \"import json; from google.cloud import bigquery; c = bigquery.Client.from_service_account_json('/workspace/config/gcp_key.json'); rows = c.query(\\\"SELECT DISTINCT CAST(fecha_paquete AS STRING) AS f FROM sepa_monitor.fact_precios WHERE fecha_paquete >= DATE_SUB(CURRENT_DATE('America/Argentina/Buenos_Aires'), INTERVAL 14 DAY)\\\").result(); print(json.dumps([r.f for r in rows]))\""
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        -272,
+        -80
+      ],
+      "id": "efa8e7b4-df43-4a39-ac58-197b3ba6e711",
+      "name": "Consultar fechas en BQ"
+    },
+    {
+      "parameters": {
+        "jsCode": "const cargadas = new Set(JSON.parse($input.first().json.stdout));\nconst resources = $('Obtener catalogo SEPA').first().json.result.resources || [];\n\nconst faltantes = [];\nfor (const r of resources) {\n  const url = r.url || '';\n  if (!url.toLowerCase().endsWith('.zip')) continue;\n  const match = (r.description || '').match(/(\\d{4}-\\d{2}-\\d{2})/);\n  if (!match) continue;\n  const fecha = match[1];\n  if (!cargadas.has(fecha)) {\n    faltantes.push({\n      json: {\n        fecha,\n        url,\n        archivo_local: `sepa_${fecha}.zip`,\n        recurso: r.name || ''\n      }\n    });\n  }\n}\n\nfaltantes.sort((a, b) => a.json.fecha.localeCompare(b.json.fecha));\nreturn faltantes;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -48,
+        -80
+      ],
+      "id": "4d0a2d11-412a-40bf-b5de-46c33a813b00",
+      "name": "Detectar fechas faltantes"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          },
+          "timeout": 300000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        176,
+        -80
+      ],
+      "id": "956e3940-71b7-4342-8667-0766fb3debac",
+      "name": "Descargar ZIP SEPA"
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "=/workspace/data/{{ $('Detectar fechas faltantes').item.json.archivo_local }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        400,
+        -80
+      ],
+      "id": "0a29748f-1244-46d8-86d9-f662e9b2f4d9",
+      "name": "Guardar ZIP en disco"
+    },
+    {
+      "parameters": {
+        "executeOnce": false,
+        "command": "=python /workspace/scripts/sepa_loader.py --fecha {{ $('Detectar fechas faltantes').item.json.fecha }} --zip /workspace/data/{{ $('Detectar fechas faltantes').item.json.archivo_local }}"
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        624,
+        -80
+      ],
+      "id": "1aa8b4f9-a492-408f-9022-1a70b941cfe5",
+      "name": "Cargar en BigQuery"
+    },
+    {
+      "parameters": {
+        "command": "python -c \"import json; from google.cloud import bigquery; c = bigquery.Client.from_service_account_json('/workspace/config/gcp_key.json'); rows = c.query(\\\"SELECT CAST(fecha_paquete AS STRING) AS fecha_paquete, estado, COUNT(*) AS zips, SUM(filas_leidas) AS filas_leidas, SUM(filas_guardadas) AS filas_guardadas, ROUND(SUM(duracion_seg), 2) AS duracion_seg FROM sepa_monitor.run_log WHERE fecha_ejecucion >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 30 MINUTE) GROUP BY 1, 2 ORDER BY 1, 2\\\").result(); print(json.dumps([dict(r) for r in rows]))\""
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        848,
+        -80
+      ],
+      "id": "3d1cd70f-d296-4682-9b39-93dc791c70d4",
+      "name": "Leer resumen run_log"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Obtener catalogo SEPA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "n8n Trigger": {
+      "main": [
+        [
+          {
+            "node": "Obtener catalogo SEPA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obtener catalogo SEPA": {
+      "main": [
+        [
+          {
+            "node": "Consultar fechas en BQ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar fechas en BQ": {
+      "main": [
+        [
+          {
+            "node": "Detectar fechas faltantes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detectar fechas faltantes": {
+      "main": [
+        [
+          {
+            "node": "Descargar ZIP SEPA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Descargar ZIP SEPA": {
+      "main": [
+        [
+          {
+            "node": "Guardar ZIP en disco",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar ZIP en disco": {
+      "main": [
+        [
+          {
+            "node": "Cargar en BigQuery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cargar en BigQuery": {
+      "main": [
+        [
+          {
+            "node": "Leer resumen run_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "d93dd2c5-7fef-48c0-9d5e-a5f9f4faf107",
+  "meta": {
+    "instanceId": "1dd174a0ae1ae63026e429095de320c59fe896391d45e7ad5c89370b4519e31f"
+  },
+  "nodeGroups": [],
+  "id": "Onu9DKIbHFH69QaC",
+  "tags": []
+}

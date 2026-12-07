@@ -4,12 +4,6 @@ data/
 *.csv
 !config/canasta_ean.csv
 
-# Credenciales y secretos
-config/gcp_key.json
-.env
-*.json
-!workflows/*.json
-
 # Python
 __pycache__/
 *.py[cod]
@@ -25,3 +19,10 @@ __pycache__/
 # Windows / macOS
 Thumbs.db
 .DS_Store
+
+# Credenciales y secretos
+config/gcp_key.json
+.env
+*key*.json
+*credentials*.json
+*secret*.json

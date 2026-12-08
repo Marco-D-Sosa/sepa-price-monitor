@@ -6,7 +6,7 @@
         "rule": {
           "interval": [
             {
-              "triggerAtHour": 11
+              "triggerAtHour": 13
             }
           ]
         }
@@ -64,7 +64,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const cargadas = new Set(JSON.parse($input.first().json.stdout));\nconst resources = $('Obtener catalogo SEPA').first().json.result.resources || [];\n\nconst faltantes = [];\nfor (const r of resources) {\n  const url = r.url || '';\n  if (!url.toLowerCase().endsWith('.zip')) continue;\n  const match = (r.description || '').match(/(\\d{4}-\\d{2}-\\d{2})/);\n  if (!match) continue;\n  const fecha = match[1];\n  if (!cargadas.has(fecha)) {\n    faltantes.push({\n      json: {\n        fecha,\n        url,\n        archivo_local: `sepa_${fecha}.zip`,\n        recurso: r.name || ''\n      }\n    });\n  }\n}\n\nfaltantes.sort((a, b) => a.json.fecha.localeCompare(b.json.fecha));\nreturn faltantes;"
+        "jsCode": "const cargadas = new Set(JSON.parse($input.first().json.stdout));\nconst resources = $('Obtener catalogo SEPA').first().json.result.resources || [];\n\nconst faltantes = [];\nlet conFecha = 0;\nfor (const r of resources) {\n  const url = r.url || '';\n  if (!url.toLowerCase().endsWith('.zip')) continue;\n  const match = (r.description || '').match(/(\\d{4}-\\d{2}-\\d{2})/);\n  if (!match) continue;\n  const fecha = match[1];\n  conFecha++;\n  if (!cargadas.has(fecha)) {\n    faltantes.push({\n      json: {\n        fecha,\n        url,\n        archivo_local: `sepa_${fecha}.zip`,\n        recurso: r.name || ''\n      }\n    });\n  }\n}\n\nif (conFecha === 0) {\n  throw new Error('El catálogo CKAN no devolvió fechas: cambió el formato o el portal falló');\n}\n\nfaltantes.sort((a, b) => a.json.fecha.localeCompare(b.json.fecha));\nreturn faltantes;"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -127,7 +127,7 @@
     },
     {
       "parameters": {
-        "command": "python -c \"import json; from google.cloud import bigquery; c = bigquery.Client.from_service_account_json('/workspace/config/gcp_key.json'); rows = c.query(\\\"SELECT CAST(fecha_paquete AS STRING) AS fecha_paquete, estado, COUNT(*) AS zips, SUM(filas_leidas) AS filas_leidas, SUM(filas_guardadas) AS filas_guardadas, ROUND(SUM(duracion_seg), 2) AS duracion_seg FROM sepa_monitor.run_log WHERE fecha_ejecucion >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 30 MINUTE) GROUP BY 1, 2 ORDER BY 1, 2\\\").result(); print(json.dumps([dict(r) for r in rows]))\""
+        "command": "python -c \"import json; from google.cloud import bigquery; c = bigquery.Client.from_service_account_json('/workspace/config/gcp_key.json'); rows = c.query(\\\"SELECT CAST(fecha_paquete AS STRING) AS fecha_paquete, estado, COUNT(*) AS zips, SUM(filas_leidas) AS filas_leidas, SUM(filas_guardadas) AS filas_guardadas, ROUND(SUM(duracion_seg), 2) AS duracion_seg FROM sepa_monitor.run_log WHERE fecha_ejecucion >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 3 HOUR) GROUP BY 1, 2 ORDER BY 1, 2\\\").result(); print(json.dumps([dict(r) for r in rows]))\""
       },
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
@@ -136,7 +136,8 @@
         32
       ],
       "id": "3d1cd70f-d296-4682-9b39-93dc791c70d4",
-      "name": "Leer resumen run_log"
+      "name": "Leer resumen run_log",
+      "executeOnce": true
     },
     {
       "parameters": {
@@ -365,7 +366,7 @@
     "callerPolicy": "workflowsFromSameOwner",
     "availableInMCP": false
   },
-  "versionId": "3b05543e-57eb-4b15-bbfc-6fc11083aadb",
+  "versionId": "d074049e-7cce-488b-a44e-f7e4a0166a6a",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "1dd174a0ae1ae63026e429095de320c59fe896391d45e7ad5c89370b4519e31f"

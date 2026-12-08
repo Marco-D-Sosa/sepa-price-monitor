@@ -6,10 +6,11 @@ Pipeline *end-to-end* de ingeniería de datos, orquestación y monitoreo de prec
 
 ## Arquitectura del pipeline
 
-1. **Extracción y transformación (`scripts/sepa_loader.py`):** consulta el catálogo CKAN de datos abiertos, descarga los paquetes `.zip` diarios, normaliza comercios, sucursales y precios vigentes para las zonas y EANs objetivo (`config/canasta_ean.csv`), y calcula indicadores promocionales (`tiene_promo`, `descuento_promo1_pct`).
-2. **Almacenamiento analítico (`sql/schema.sql`):** carga idempotente en el dataset `sepa_monitor` de **BigQuery Sandbox** bajo un esquema estrella particionado por `fecha_paquete` y clusterizado por `ean`, `id_comercio` e `id_bandera`, junto con trazabilidad operativa en `run_log`.
-3. **Orquestación y alertas (`workflows/`):** instancia local de **n8n** desplegada con **Docker Compose** que automatiza la ingesta diaria, la limpieza de archivos locales y el envío de notificaciones por **Gmail (OAuth2)**.
-4. **Explotación BI (Etapa 3):** consumo de vistas analíticas en BigQuery desde **Power BI Desktop** para el seguimiento de dispersión de precios entre cadenas, dinámica promocional y evolución temporal de la canasta.
+1. **Descarga y orquestación (`workflows/`):** un workflow de **n8n** consulta el catálogo CKAN de datos abiertos, detecta qué paquetes diarios faltan, descarga los `.zip` en `data/` y ejecuta el cargador por cada fecha pendiente.
+2. **Transformación y carga (`scripts/sepa_loader.py`):** recibe el zip diario ya descargado (no consulta el catálogo ni descarga nada), lee los zips internos de cada comercio sin extraer el paquete completo a disco, normaliza comercios, sucursales y precios vigentes para las zonas y EANs objetivo (`config/canasta_ean.csv`), calcula indicadores promocionales (`tiene_promo`, `descuento_promo1_pct`) y carga el resultado en BigQuery.
+3. **Almacenamiento analítico (`sql/schema.sql`):** carga idempotente en el dataset `sepa_monitor` de **BigQuery Sandbox** bajo un esquema estrella particionado por `fecha_paquete` y clusterizado por `ean`, `id_comercio` e `id_bandera`, junto con trazabilidad operativa en `run_log`.
+4. **Alertas (`workflows/`):** notificaciones por **Gmail (OAuth2)** ante anomalías de precios o fallos de ejecución.
+5. **Explotación BI (Etapa 3):** consumo de vistas analíticas en BigQuery desde **Power BI Desktop** para el seguimiento de dispersión de precios entre cadenas, dinámica promocional y evolución temporal de la canasta.
 
 ---
 
@@ -19,11 +20,14 @@ Pipeline *end-to-end* de ingeniería de datos, orquestación y monitoreo de prec
 sepa-price-monitor/
 ├── config/
 │   └── canasta_ean.csv              # Catálogo maestro de productos (EANs y categorías)
-├── docs/                            # Diccionario de datos y documentación técnica
+├── docs/
+│   ├── data-dictionary.md           # Diccionario de datos de los CSV de SEPA
+│   └── runbook.md                   # Qué hacer ante avisos de error y cómo reprocesar un día
 ├── scripts/
-│   └── sepa_loader.py               # ETL de extracción, filtrado y carga a BigQuery
+│   └── sepa_loader.py               # Lectura del zip diario, filtrado y carga a BigQuery
 ├── sql/
-│   └── schema.sql                   # DDL de tablas dimensionales, hechos y auditoría
+│   ├── schema.sql                   # DDL de tablas dimensionales, hechos y auditoría
+│   └── quality_checks.sql           # Consultas de control de calidad sobre fact_precios
 ├── workflows/
 │   ├── sepa-price-monitor.json      # Workflow principal de ingesta, limpieza y alertas
 │   └── sepa-error-handler.json      # Workflow centralizado de captura de errores
@@ -31,6 +35,7 @@ sepa-price-monitor/
 ├── .gitignore
 ├── Dockerfile                       # Imagen de n8n extendida con Python y google-cloud-bigquery
 ├── docker-compose.yml               # Definición del servicio local n8n y volúmenes
+├── LICENSE
 ├── requirements.txt                 # Dependencias Python del contenedor
 └── README.md
 ```
@@ -56,20 +61,22 @@ La automatización corre localmente en `http://localhost:5678` sobre un contened
 ### Workflows (`workflows/`)
 
 1. **`sepa-price-monitor.json` (Ingesta, limpieza y alertas de precios)**
-   * **Disparadores:** ejecución diaria a las **11:00 (ART)** (`Schedule Trigger`) y al iniciar la instancia (`n8n Trigger`), recuperando automáticamente días pendientes tras reinicios del equipo.
-   * **Ingesta idempotente:** consulta la API CKAN de SEPA (`datos.produccion.gob.ar`), detecta fechas faltantes frente a las particiones de los últimos 14 días en `fact_precios`, descarga únicamente los `.zip` pendientes en `data/` y ejecuta `scripts/sepa_loader.py`, verificando el cierre en `run_log`.
+   * **Disparadores:** ejecución diaria a las **13:00 (ART)** (`Schedule Trigger`), posterior a la publicación diaria del paquete en el portal, y al iniciar la instancia (`n8n Trigger`), recuperando automáticamente días pendientes tras reinicios del equipo.
+   * **Ingesta idempotente:** consulta la API CKAN de SEPA (`datos.produccion.gob.ar`), detecta fechas faltantes frente a las particiones de los últimos 14 días en `fact_precios`, descarga únicamente los `.zip` pendientes en `data/` y ejecuta `scripts/sepa_loader.py` por cada fecha, leyendo luego el resumen en `run_log`. Si el catálogo no devuelve ninguna fecha (cambio de formato o portal caído), el workflow falla de forma explícita y dispara el aviso de error en lugar de terminar sin avisar.
    * **Retención local (`N = 7` días):** en rama paralela desde los disparadores, elimina de `data/` los archivos `.zip` con 7 o más días de antigüedad (alineado con la ventana móvil del portal) sin alterar el histórico en BigQuery.
-   * **Alerta de variaciones atípicas:** tras cada ingesta exitosa, compara `precio_lista` vigente contra el día anterior en `fact_precios` (cruzando con `dim_productos`, `dim_comercios` y `dim_sucursales`) y envía un resumen por **Gmail** si detecta **bajas mayores al 15%** o **subas mayores al 30%**.
+   * **Alerta de variaciones atípicas:** tras cada ingesta, compara `precio_lista` vigente contra el día anterior en `fact_precios` (cruzando con `dim_productos`, `dim_comercios` y `dim_sucursales`) y envía un resumen por **Gmail** si detecta **bajas mayores al 15%** o **subas mayores al 30%**.
 
 2. **`sepa-error-handler.json` (Manejo centralizado de fallos)**
    * Vinculado como *Error Workflow* de `sepa-price-monitor`; captura excepciones mediante `Error Trigger` y notifica por **Gmail** el workflow afectado, el último nodo ejecutado, el mensaje de error y el enlace directo a la ejecución.
+
+Qué hacer ante un aviso de error y cómo reprocesar un día: ver [`docs/runbook.md`](docs/runbook.md).
 
 ---
 
 ## Configuración y ejecución local
 
 ### 1. Credenciales (fuera del repositorio)
-* **Google Cloud (BigQuery):** ubicar la clave JSON de la cuenta de servicio (`gcp_key.json`) en la ruta local montada en modo solo lectura (`:ro`) dentro de `docker-compose.yml` hacia `/workspace/config/gcp_key.json`.
+* **Google Cloud (BigQuery):** guardar la clave JSON de la cuenta de servicio fuera del repo, en `%USERPROFILE%\.gcp\sepa-price-monitor.json`. El `docker-compose.yml` la monta en modo solo lectura (`:ro`) en `/workspace/config/gcp_key.json`. **El compose usa la variable `${USERPROFILE}` (Windows)**; en Linux o macOS hay que reemplazarla por `${HOME}`.
 * **Gmail (OAuth2):** configurar las credenciales OAuth2 directamente en la interfaz de n8n (`http://localhost:5678`); los tokens se almacenan cifrados en el volumen persistente `n8n_data` y nunca se exportan en `workflows/*.json`.
 
 ### 2. Levantar el entorno orquestado
@@ -80,6 +87,20 @@ docker compose up -d
 
 ### 3. Ejecución manual del cargador (opcional)
 
+La forma recomendada es dentro del contenedor, donde ya están Python, las dependencias y la clave:
+
 ```bash
-python scripts/sepa_loader.py --fecha 2026-12-08 --zip data/sepa_2026-12-08.zip
+docker exec n8n python /workspace/scripts/sepa_loader.py --fecha 2026-12-08 --zip /workspace/data/sepa_2026-12-08.zip
 ```
+
+El comando es idempotente: volver a correr una fecha reemplaza su partición sin duplicar filas.
+
+---
+
+## Decisiones de diseño y limitaciones
+
+* **Precios de góndola declarados:** los datos son precios informados por los comercios, no ventas. No permiten medir demanda ni cantidades.
+* **Canasta fija:** el filtro por EAN (`config/canasta_ean.csv`) se aplica en el origen. Como los `.zip` se eliminan a los 7 días y el portal conserva solo los últimos 7 días, no es posible reconstruir el historial de EANs que se agreguen después.
+* **Historia acotada:** el histórico empieza cuando se cargó el primer día (7 días de backfill más lo acumulado desde entonces), por lo que el análisis no sostiene conclusiones de tendencia.
+* **BigQuery Sandbox:** no admite sentencias DML y las tablas, vistas y particiones vencen a los 60 días, salvo que se habilite la facturación del proyecto y se quite la expiración. El cargador usa jobs de carga con reemplazo de partición, por lo que no necesita DML.
+* **Entorno local:** el pipeline se ejecuta en una PC, no en un servidor. Si el equipo está apagado en el horario del trigger, el disparador de inicio completa los días pendientes (dentro de la ventana de 7 días del portal) al levantar el contenedor.

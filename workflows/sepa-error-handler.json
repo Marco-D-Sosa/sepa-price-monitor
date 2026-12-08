@@ -1,0 +1,67 @@
+{
+  "name": "sepa-error-handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "c3d73d42-7dd1-4b3b-bee9-2e2e1cb02eb8",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "sendTo": "marcodiazdesosa@gmail.com",
+        "subject": "=[SEPA Monitor] Error en workflow: {{ $json.workflow.name }}",
+        "emailType": "text",
+        "message": "=Falló una ejecución automática en n8n.  Workflow: {{ $json.workflow.name }} Nodo con error: {{ $json.execution.lastNodeExecuted }} Mensaje: {{ $json.execution.error.message }} URL ejecución: {{ $json.execution.url }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "de433ef6-1aec-439e-8e01-783a234d35a8",
+      "name": "Send a message",
+      "webhookId": "8356b74e-01e7-4892-943f-8015c773c2aa",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "Uyjkq1kZLOnhOt0q",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "d523e982-95fc-4bcc-bc2e-23ba3a0c6949",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "1dd174a0ae1ae63026e429095de320c59fe896391d45e7ad5c89370b4519e31f"
+  },
+  "nodeGroups": [],
+  "id": "mNukxIzN78CyzEMn",
+  "tags": []
+}

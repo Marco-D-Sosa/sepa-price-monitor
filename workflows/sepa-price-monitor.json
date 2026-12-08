@@ -14,8 +14,8 @@
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.4,
       "position": [
-        -768,
-        48
+        -736,
+        32
       ],
       "id": "507e99c2-9cc4-4327-95fb-bfdb9a5ae77d",
       "name": "Schedule Trigger"
@@ -29,8 +29,8 @@
       "type": "n8n-nodes-base.n8nTrigger",
       "typeVersion": 1,
       "position": [
-        -768,
-        -208
+        -736,
+        -192
       ],
       "id": "fb1a486f-936f-4419-ac35-a5370e01f20a",
       "name": "n8n Trigger"
@@ -43,8 +43,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        -496,
-        -80
+        -400,
+        32
       ],
       "id": "8060c184-e854-4d23-ba7c-195920c67462",
       "name": "Obtener catalogo SEPA"
@@ -56,8 +56,8 @@
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
-        -272,
-        -80
+        -176,
+        32
       ],
       "id": "efa8e7b4-df43-4a39-ac58-197b3ba6e711",
       "name": "Consultar fechas en BQ"
@@ -69,8 +69,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -48,
-        -80
+        48,
+        32
       ],
       "id": "4d0a2d11-412a-40bf-b5de-46c33a813b00",
       "name": "Detectar fechas faltantes"
@@ -90,8 +90,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        176,
-        -80
+        272,
+        32
       ],
       "id": "956e3940-71b7-4342-8667-0766fb3debac",
       "name": "Descargar ZIP SEPA"
@@ -105,8 +105,8 @@
       "type": "n8n-nodes-base.readWriteFile",
       "typeVersion": 1.1,
       "position": [
-        400,
-        -80
+        496,
+        32
       ],
       "id": "0a29748f-1244-46d8-86d9-f662e9b2f4d9",
       "name": "Guardar ZIP en disco"
@@ -119,8 +119,8 @@
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
-        624,
-        -80
+        720,
+        32
       ],
       "id": "1aa8b4f9-a492-408f-9022-1a70b941cfe5",
       "name": "Cargar en BigQuery"
@@ -132,11 +132,94 @@
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
-        848,
-        -80
+        944,
+        32
       ],
       "id": "3d1cd70f-d296-4682-9b39-93dc791c70d4",
       "name": "Leer resumen run_log"
+    },
+    {
+      "parameters": {
+        "command": "python -c \"import os, re, json; from datetime import datetime, date, timezone, timedelta; tz = timezone(timedelta(hours=-3)); hoy = datetime.now(tz).date(); d = '/workspace/data'; elim, cons = [], []; [(os.remove(os.path.join(d, f)), elim.append(f)) if (hoy - (date.fromisoformat(m.group(1)) if (m := re.search(r'([0-9]{4}-[0-9]{2}-[0-9]{2})', f)) else datetime.fromtimestamp(os.path.getmtime(os.path.join(d, f)), tz).date())).days >= 7 else cons.append(f) for f in sorted(os.listdir(d)) if f.lower().endswith('.zip')]; print(json.dumps({'eliminados': elim, 'conservados': cons}))\""
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        -400,
+        -192
+      ],
+      "id": "5a868ea7-ee90-4d91-ba28-b2459f645d07",
+      "name": "Limpiar ZIPs antiguos"
+    },
+    {
+      "parameters": {
+        "command": "python -c \"import json; from google.cloud import bigquery; c = bigquery.Client.from_service_account_json('/workspace/config/gcp_key.json'); sql = '''WITH fechas AS (SELECT MAX(fecha_paquete) AS f_act FROM sepa_monitor.fact_precios WHERE fecha_paquete >= DATE_SUB(CURRENT_DATE('America/Argentina/Buenos_Aires'), INTERVAL 7 DAY)), hoy AS (SELECT f.* FROM sepa_monitor.fact_precios f JOIN fechas ON f.fecha_paquete = fechas.f_act WHERE f.precio_lista > 0 AND COALESCE(f.datos_vigentes, TRUE)), ayer AS (SELECT f.* FROM sepa_monitor.fact_precios f JOIN fechas ON f.fecha_paquete = DATE_SUB(fechas.f_act, INTERVAL 1 DAY) WHERE f.precio_lista > 0 AND COALESCE(f.datos_vigentes, TRUE)), cambios AS (SELECT h.fecha_paquete AS fecha_act, a.fecha_paquete AS fecha_ant, h.ean, COALESCE(p.producto_canonico, h.descripcion_cadena, h.ean) AS producto, COALESCE(p.categoria, 'Sin categoria') AS categoria, COALESCE(cm.bandera_nombre, cm.razon_social, CONCAT(h.id_comercio, '-', h.id_bandera)) AS cadena, ROUND(a.precio_lista, 2) AS p_ant, ROUND(h.precio_lista, 2) AS p_act, ROUND(((h.precio_lista - a.precio_lista) / a.precio_lista) * 100, 2) AS var_pct, COUNT(DISTINCT h.id_sucursal) AS sucursales, STRING_AGG(DISTINCT s.subzona, ', ') AS zonas FROM hoy h JOIN ayer a USING (id_comercio, id_bandera, id_sucursal, ean) LEFT JOIN sepa_monitor.dim_productos p ON h.ean = p.ean LEFT JOIN sepa_monitor.dim_comercios cm ON h.fecha_paquete = cm.fecha_paquete AND h.id_comercio = cm.id_comercio AND h.id_bandera = cm.id_bandera LEFT JOIN sepa_monitor.dim_sucursales s ON h.fecha_paquete = s.fecha_paquete AND h.id_comercio = s.id_comercio AND h.id_bandera = s.id_bandera AND h.id_sucursal = s.id_sucursal WHERE ((h.precio_lista - a.precio_lista) / a.precio_lista) * 100 < -15.0 OR ((h.precio_lista - a.precio_lista) / a.precio_lista) * 100 > 30.0 GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9) SELECT * FROM cambios ORDER BY ABS(var_pct) DESC LIMIT 50'''; rows = [dict(r) for r in c.query(sql).result()]; subas = sum(1 for r in rows if r['var_pct'] > 0); bajas = sum(1 for r in rows if r['var_pct'] < 0); f_act = str(rows[0]['fecha_act']) if rows else ''; f_ant = str(rows[0]['fecha_ant']) if rows else ''; lineas = [f'[{r[\\\"var_pct\\\"]:+.1f}%] {r[\\\"producto\\\"]} ({r[\\\"cadena\\\"]}) | ARS {r[\\\"p_ant\\\"]:,.2f} -> ARS {r[\\\"p_act\\\"]:,.2f} | {r[\\\"sucursales\\\"]} suc. ({r[\\\"zonas\\\"] or \\\"s/d\\\"})' for r in rows]; print(json.dumps({'fecha_actual': f_act, 'fecha_anterior': f_ant, 'total_anomalias': len(rows), 'total_subas': subas, 'total_bajas': bajas, 'detalle': '\\n'.join(lineas)}, ensure_ascii=False))\""
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1168,
+        32
+      ],
+      "id": "a7212fe6-fa27-42e6-bad4-c21f02646561",
+      "name": "Detectar anomalias de precios"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "449ed867-9930-4eec-89f6-701f431513ca",
+              "leftValue": "={{ JSON.parse($json.stdout).total_anomalias }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1392,
+        32
+      ],
+      "id": "7a33a44f-5e84-49ab-975e-772e17fb3fdb",
+      "name": "Hay anomalias?"
+    },
+    {
+      "parameters": {
+        "sendTo": "marcodiazdesosa@gmail.com",
+        "subject": "=[SEPA Monitor] {{ JSON.parse($json.stdout).total_anomalias }} alertas de precio ({{ JSON.parse($json.stdout).fecha_actual }})",
+        "emailType": "text",
+        "message": "=Variaciones atípicas detectadas en precio_lista (bajas > 15% o subas > 30%). Comparación: {{ JSON.parse($json.stdout).fecha_anterior }} -> {{ JSON.parse($json.stdout).fecha_actual }} Resumen: {{ JSON.parse($json.stdout).total_subas }} subas | {{ JSON.parse($json.stdout).total_bajas }} bajas  {{ JSON.parse($json.stdout).detalle }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1600,
+        16
+      ],
+      "id": "a18b6624-7d6f-47d7-a79f-eeffb106b7ec",
+      "name": "Enviar alerta de precios",
+      "webhookId": "a7beefa8-7f95-492d-a580-b48586b87dda",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "Uyjkq1kZLOnhOt0q",
+          "name": "Gmail account"
+        }
+      }
     }
   ],
   "pinData": {},
@@ -148,6 +231,11 @@
             "node": "Obtener catalogo SEPA",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Limpiar ZIPs antiguos",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -157,6 +245,11 @@
         [
           {
             "node": "Obtener catalogo SEPA",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Limpiar ZIPs antiguos",
             "type": "main",
             "index": 0
           }
@@ -228,15 +321,53 @@
           }
         ]
       ]
+    },
+    "Leer resumen run_log": {
+      "main": [
+        [
+          {
+            "node": "Detectar anomalias de precios",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detectar anomalias de precios": {
+      "main": [
+        [
+          {
+            "node": "Hay anomalias?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hay anomalias?": {
+      "main": [
+        [
+          {
+            "node": "Enviar alerta de precios",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
   "settings": {
     "executionOrder": "v1",
-    "binaryMode": "separate"
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "mNukxIzN78CyzEMn",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
   },
-  "versionId": "d93dd2c5-7fef-48c0-9d5e-a5f9f4faf107",
+  "versionId": "3b05543e-57eb-4b15-bbfc-6fc11083aadb",
   "meta": {
+    "templateCredsSetupCompleted": true,
     "instanceId": "1dd174a0ae1ae63026e429095de320c59fe896391d45e7ad5c89370b4519e31f"
   },
   "nodeGroups": [],

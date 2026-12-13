@@ -26,10 +26,9 @@
   2. **`b. Competitividad y Dispersión`:** segmentadores sincronizados, 4 tarjetas KPI, un gráfico de dispersión de `[Precio Relativo Mediana %]` (eje X, línea en 100 %) contra `[CV Espacial Precio %]` (eje Y, línea del promedio en 1,48 %) con tamaño por `[Sucursales con Dato]`, y un ranking horizontal de dispersión espacial por producto con formato condicional por tramos.
   3. **`c. Promociones`:** segmentadores sincronizados, 4 tarjetas KPI, un gráfico de dispersión de `[Frecuencia promocional]` contra `[Profundidad media]` con tamaño por `[Participación de canasta]` (solo evalúa `promo1` y excluye `promo2`), un gráfico combinado de columnas y línea por categoría y una matriz de calor `Bandera × Categoría`.
   4. **`d. Frescura ETL`:** segmentadores propios de auditoría (`Paquete` y `Estado`, con botón para restablecer), 4 tarjetas KPI operativos sobre `run_log`, un gráfico combinado diario de filas guardadas contra filas leídas, columnas apiladas por corte (`sepa_1` frente a `sepa_2`) y una tabla de bitácora con formato condicional para archivos `VACIO` (0 KB) y errores.
-- **Ocultas (3):**
+- **Ocultas (2):**
   1. **`Tooltip - Detalle Bandera`:** asignada al ranking principal de la página a.
   2. **`Tooltip - Detalle Producto` (`360 × 230` px):** asignada al ranking de dispersión por producto de la página b; muestra el precio mínimo, mediano y máximo, y el ratio máximo/mínimo entre sucursales.
-  3. **`Page 1`:** hoja auxiliar de control de cobertura y validación cruzada contra BigQuery.
 
 ---
 

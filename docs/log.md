@@ -1,7 +1,7 @@
 # Bitácora técnica: sepa-price-monitor (Etapas 0 a 3)
 
 - **Repositorio:** `https://github.com/Marco-D-Sosa/sepa-price-monitor`
-- **Actualizada:** 2026-12-12
+- **Actualizada:** 2026-12-13
 - **Estado:** Etapas 0 a 3 cerradas.
 
 ---
@@ -101,7 +101,7 @@
 
 - **Cierre:** 2026-12-12.
 - **Herramientas:** SQL (BigQuery Sandbox), DAX y Power BI Desktop en modo importación.
-- **Entregables:** `sql/views.sql`, `powerbi/sepa_price_monitor.pbix` (4 páginas visibles y 3 ocultas), `powerbi/medidas.tmdl`, `powerbi/theme.json` y `powerbi/modelo-y-medidas.md` (estructura del modelo y catálogo de 67 medidas).
+- **Entregables:** `sql/views.sql`, `powerbi/sepa_price_monitor.pbix` (4 páginas visibles y 2 ocultas), `powerbi/medidas.tmdl`, `powerbi/theme.json` y `powerbi/modelo-y-medidas.md` (estructura del modelo y catálogo de 67 medidas).
 
 ### 3.1. Vistas en BigQuery y modelo en Power BI
 - **Vistas regenerables (`sql/views.sql`):** se crean con `CREATE OR REPLACE VIEW`, para poder reconstruirlas ante el vencimiento a 60 días del sandbox, que además no admite DML. Esquema estrella en el dataset `sepa_monitor`:
@@ -128,13 +128,19 @@
   - Toledo registra la mayor dispersión entre sus propias sucursales (4,6 %). La gaseosa lima limón sin azúcar 1,5 L es el producto con mayor dispersión espacial (CV 12,5 % y ratio máximo/mínimo de 2,17).
   - Depuración de DAX: se corrigió un error de evaluación de `MAX()` sobre la columna booleana `es_canasta_comparable` y una transición de contexto faltante en `MEDIANX`, reemplazándolos por `CALCULATETABLE` con `KEEPFILTERS` y `ADDCOLUMNS` filtrado.
 - **Página c, Promociones generales (`promo1`):** 4 tarjetas KPI, gráfico de dispersión de `Frecuencia promocional` contra `Profundidad media` con tamaño por `Participación de canasta`, gráfico combinado por categoría y matriz `Bandera × Categoría`.
-  - Frecuencia general de 9,5 % (37.824 registros con `promo1` activa), profundidad media de descuento de 24,8 % sobre el precio de lista y participación del 100 % de los EAN monitoreados (23 de 23).
-  - Cooperativa Obrera lidera en frecuencia (25,3 %, con 19,8 % de profundidad), La Anónima destaca en profundidad (28,6 %) y Supermercados DIA combina frecuencia y profundidad altas (17,1 % y 25,1 %). Lácteos concentra la mayor frecuencia por categoría (14,0 %).
+  - Frecuencia general de 9,7 % (42.123 registros con `promo1` activa sobre 432.574 observaciones), profundidad media de descuento de 25,3 % sobre el precio de lista y participación del 100 % de los EAN monitoreados (23 de 23). Cifras medidas sobre 13 paquetes (29/11 al 11/12/2026).
+  - Cooperativa Obrera lidera en frecuencia (25,1 %, con 20,1 % de profundidad), La Anónima destaca en profundidad (28,8 %) y Supermercados DIA combina frecuencia y profundidad altas (17,4 % y 25,8 %). Limpieza (13,9 %) y Lácteos (13,6 %) concentran la mayor frecuencia por categoría.
 - **Página d, Frescura de los datos y auditoría de la ingesta:** `run_log` entra como tabla independiente (sin relaciones), con segmentadores propios de `Paquete` y `Estado`, para no cruzar la granularidad de archivos con las dimensiones comerciales.
   - 294 registros de archivos en 13 paquetes (29/11 al 11/12/2026); última corrida el 11/12 a las 17:37, con 71,3 s de duración.
   - 606.100 filas guardadas sobre 263,57 millones de filas crudas leídas (retención de 0,23 %), con 3 archivos `VACIO` (0 KB) tolerados y 0 errores.
   - Los picos de 32 y 48 registros en algunas jornadas corresponden a re-ejecuciones acumuladas en la bitácora; los totales de esta página las incluyen, mientras que el análisis de precios queda aislado de ellas por `datos_vigentes = TRUE`.
 - **Documentación:** `powerbi/modelo-y-medidas.md` describe el modelo y las 67 medidas, y `powerbi/medidas.tmdl` permite recrear las medidas DAX con sus formatos desde *TMDL View*.
+
+### 3.3. Ajustes posteriores (2026-12-13)
+- **Pie de página:** se elimina la mención a la "ventana de ~10 días", porque la ventana crece con cada carga diaria y el valor quedaba desactualizado.
+- **Página auxiliar de validación:** al inicio de la etapa se usó una página auxiliar para validar la cobertura y contrastar el modelo contra BigQuery; se eliminó al confirmar que los datos coincidían. `powerbi/modelo-y-medidas.md` describe ahora 4 páginas visibles y 2 ocultas.
+- **Hallazgos de la página c:** contrastados con BigQuery sobre 13 paquetes (432.574 filas). La frecuencia general pasa de 9,5 % a 9,7 % (42.123 registros con `promo1`) y la profundidad media de 24,8 % a 25,3 %; Limpieza (13,9 %) pasa a liderar la frecuencia por categoría, por delante de Lácteos (13,6 %).
+- **Vencimiento del sandbox:** se decide aceptarlo, porque no fue posible habilitar la facturación; `README.md` y `docs/runbook.md` se actualizan en consecuencia (ver "Limitaciones y riesgos abiertos").
 
 ### Decisiones de esta etapa
 
@@ -168,6 +174,6 @@
 
 ## Limitaciones y riesgos abiertos
 
-- **Vencimiento a 60 días del sandbox:** el backfill empieza a vencer a fines de enero de 2027. El reporte de Power BI conserva una instantánea de los datos (modo importación), pero las tablas y vistas de BigQuery vencerán si no se habilita la facturación.
+- **Vencimiento a 60 días del sandbox (decisión del 2026-12-13: se acepta):** el backfill empieza a vencer a fines de enero de 2027. No fue posible habilitar la facturación (todas las opciones de pago disponibles fueron rechazadas: billeteras virtuales y PayPal), por lo que el proyecto sigue en el Sandbox. El reporte de Power BI conserva una instantánea de los datos (modo importación); las tablas y vistas de BigQuery vencen y la historia vencida no se recupera. Con una cuenta con facturación se quitaría la expiración y se conservaría el histórico completo.
 - **Historia corta:** el reporte cubre 13 paquetes diarios (del 29/11 al 11/12/2026), por lo que no sostiene conclusiones de tendencia.
 - **Canasta fija:** como los zips se borran a los 7 días y el portal conserva solo 7, no se puede reconstruir historia de EANs agregados más adelante.

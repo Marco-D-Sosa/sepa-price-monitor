@@ -1,0 +1,765 @@
+createOrReplace
+
+	table _medidas
+		lineageTag: bc585cd1-ef1f-4593-9064-e824f49afddb
+
+		measure Observaciones = COUNTROWS(vw_fact_precios)
+			formatString: 0
+			lineageTag: 9e6014bd-1648-4d19-b3ed-c9089dbd53b2
+
+		measure 'Sucursales con Dato' = DISTINCTCOUNT(vw_fact_precios[sucursal_key])
+			formatString: 0
+			lineageTag: 5b1b8dd6-fe8b-4632-bf06-32cfd8f7352c
+
+		measure 'Sucursales Activas Zona' = COUNTROWS(vw_dim_sucursales)
+			formatString: 0
+			lineageTag: 0e9311ca-8c47-4249-b4ae-1c38a40358c6
+
+		measure 'Cobertura Sucursales %' = DIVIDE([Sucursales con Dato], [Sucursales Activas Zona])
+			formatString: 0.00%;-0.00%;0.00%
+			lineageTag: 3d038d9e-470e-41a2-ac8b-0cfa38c7bc38
+
+		measure 'Precio Lista Promedio' = AVERAGE(vw_fact_precios[precio_lista])
+			lineageTag: 7056ba3a-4221-4bc3-9224-c03fc0767c53
+
+			annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+		measure 'Precio Lista Mediana' = MEDIAN(vw_fact_precios[precio_lista])
+			lineageTag: fae9dfbd-2e95-4944-ac4f-9fc9db2c0584
+
+			annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+		measure 'Desvio Estandar Lista' =
+				
+				IF(
+				    [Observaciones] > 1,
+				    STDEV.S(vw_fact_precios[precio_lista])
+				)
+			lineageTag: 231f38f1-108c-4a22-a726-b5d7646be019
+
+			annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+		measure 'CV Precio Lista %' = DIVIDE([Desvio Estandar Lista], [Precio Lista Promedio])
+			formatString: 0.00%;-0.00%;0.00%
+			lineageTag: f2f6fd94-153a-4228-8f82-fa501136d59b
+
+		measure 'IQR Precio Lista' = ```
+				
+				PERCENTILE.INC(vw_fact_precios[precio_lista], 0.75) - 
+				PERCENTILE.INC(vw_fact_precios[precio_lista], 0.25)
+				```
+			lineageTag: fda41a47-f885-409b-a076-d486e5cbf742
+
+			annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+		measure 'EANs Comparables con Dato' =
+				
+				CALCULATE(
+				    DISTINCTCOUNT(vw_fact_precios[ean]),
+				    vw_dim_productos[es_canasta_comparable] = TRUE()
+				)
+			lineageTag: 79d474e4-085e-4db1-bbc7-84ce3eb97cb5
+
+		measure 'Indice Canasta Comparable' =
+				
+				VAR ProductosComparables =
+				    FILTER(
+				        VALUES(vw_dim_productos[ean]),
+				        CALCULATE(SELECTEDVALUE(vw_dim_productos[es_canasta_comparable])) = TRUE()
+				    )
+				RETURN
+				AVERAGEX(
+				    ProductosComparables,
+				    VAR PrecioSeleccion = CALCULATE(AVERAGE(vw_fact_precios[precio_lista]))
+				    VAR PrecioMercado =
+				        CALCULATE(
+				            AVERAGEX(
+				                VALUES(vw_dim_sucursales[bandera_key]),
+				                CALCULATE(AVERAGE(vw_fact_precios[precio_lista]))
+				            ),
+				            REMOVEFILTERS(
+				                vw_dim_sucursales[bandera_key],
+				                vw_dim_sucursales[Bandera],
+				                vw_dim_sucursales[razon_social],
+				                vw_dim_sucursales[sucursal_key],
+				                vw_dim_sucursales[sucursal_nombre],
+				                vw_dim_sucursales[id_comercio],
+				                vw_dim_sucursales[id_bandera],
+				                vw_dim_sucursales[id_sucursal]
+				            )
+				        )
+				    RETURN
+				    DIVIDE(PrecioSeleccion, PrecioMercado) * 100
+				)
+			lineageTag: a4c15d38-e305-481f-8c64-d46b8b71a685
+
+		measure 'Frecuencia promocional' =
+				
+				IF(
+				    [Observaciones] > 0,
+				    DIVIDE(
+				        CALCULATE(COUNTROWS(vw_fact_precios), vw_fact_precios[tiene_promo1] = TRUE()),
+				        [Observaciones],
+				        0
+				    )
+				)
+			formatString: 0.0%;-0.0%;0.0%
+			lineageTag: 6201821e-fd35-4ad6-9158-947d83989758
+
+		measure 'Profundidad media' =
+				
+				AVERAGEX(
+				    FILTER(
+				        vw_fact_precios,
+				        vw_fact_precios[tiene_promo1] = TRUE()
+				            && vw_fact_precios[precio_promo1] > 0
+				            && vw_fact_precios[precio_promo1] < vw_fact_precios[precio_lista]
+				    ),
+				    DIVIDE(
+				        vw_fact_precios[precio_lista] - vw_fact_precios[precio_promo1],
+				        vw_fact_precios[precio_lista]
+				    )
+				)
+			formatString: 0.0%;-0.0%;0.0%
+			lineageTag: 1e047301-d0bf-4e73-9916-9422c8187c6e
+
+		measure 'Frecuencia Promo2 %' =
+				
+				DIVIDE(
+				    CALCULATE(COUNTROWS(vw_fact_precios), vw_fact_precios[tiene_promo2] = TRUE()),
+				    COUNTROWS(vw_fact_precios)
+				)
+			formatString: 0.00%;-0.00%;0.00%
+			lineageTag: 1c413e4f-d34b-4744-ab00-23f17e1d1eab
+
+		measure 'Titulo Dinamico Indice Canasta' =
+				
+				VAR BanderasConDato =
+				    FILTER(
+				        ALLSELECTED( vw_dim_sucursales[Bandera] ),
+				        NOT ISBLANK( [Indice Canasta Comparable] )
+				    )
+				VAR TopBarata = TOPN( 1, BanderasConDato, [Indice Canasta Comparable], ASC )
+				VAR TopCara   = TOPN( 1, BanderasConDato, [Indice Canasta Comparable], DESC )
+				VAR NombreMin = MAXX( TopBarata, vw_dim_sucursales[Bandera] )
+				VAR ValorMin  = MAXX( TopBarata, [Indice Canasta Comparable] )
+				VAR NombreMax = MAXX( TopCara, vw_dim_sucursales[Bandera] )
+				VAR ValorMax  = MAXX( TopCara, [Indice Canasta Comparable] )
+				VAR Brecha    = ValorMax - ValorMin
+				RETURN
+				IF(
+				    COUNTROWS( BanderasConDato ) >= 2,
+				    "Brecha de " & FORMAT( Brecha, "0.0" ) & " pts: "
+				        & NombreMin & " (" & FORMAT( ValorMin, "0.0" ) & ") vs. "
+				        & NombreMax & " (" & FORMAT( ValorMax, "0.0" ) & ")",
+				    "Índice de canasta comparable (Base 100 = promedio entre banderas)"
+				)
+			lineageTag: b82357d6-e013-43b5-9f2c-4eaa49e165dc
+
+		measure 'Color Semántico Índice' =
+				
+				VAR _Indice = [Indice Canasta Comparable]
+				RETURN
+				SWITCH(
+				    TRUE(),
+				    ISBLANK(_Indice), "#64748B",
+				    _Indice < 98, "#0D9488",      // Verde esmeralda: Liderazgo en precio
+				    _Indice <= 102, "#64748B",    // Gris pizarra: Rango neutro de mercado
+				    "#E11D48"                     // Coral intenso: Sobreprecio relativo (> 102)
+				)
+			lineageTag: dcaaa546-05b3-4e2e-a4fc-b952995dec46
+
+		measure 'Indice Min Categoria' =
+				
+				MINX(
+				    ALLSELECTED( vw_dim_productos[categoria] ),
+				    [Indice Canasta Comparable]
+				)
+			lineageTag: db55401f-4e02-4ff0-a431-e45e838cdb07
+
+			annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+		measure 'Indice Max Categoria' =
+				
+				MAXX(
+				    ALLSELECTED( vw_dim_productos[categoria] ),
+				    [Indice Canasta Comparable]
+				)
+			lineageTag: bd9f546f-0864-465e-8e97-02f492dac12e
+
+			annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+		measure 'Titulo Dinamico Matriz Categorias' =
+				
+				VAR TablaCat =
+				    ADDCOLUMNS(
+				        ALLSELECTED( vw_dim_productos[categoria] ),
+				        "@BrechaCat",
+				            MAXX( ALLSELECTED( vw_dim_sucursales[Bandera] ), [Indice Canasta Comparable] )
+				            - MINX( ALLSELECTED( vw_dim_sucursales[Bandera] ), [Indice Canasta Comparable] )
+				    )
+				VAR TopCat = TOPN( 1, TablaCat, [@BrechaCat], DESC )
+				VAR CatNombre = MAXX( TopCat, vw_dim_productos[categoria] )
+				VAR CatBrecha = MAXX( TopCat, [@BrechaCat] )
+				RETURN
+				IF(
+				    COUNTROWS( TablaCat ) >= 1 && NOT ISBLANK( CatBrecha ),
+				    "Mayor brecha entre cadenas en " & CatNombre & " (" & FORMAT( CatBrecha, "0.0" ) & " pts)",
+				    "Descomposición del índice Base 100 por categoría"
+				)
+			lineageTag: 05d8a05e-e33a-40ba-a631-50a9202c6bf4
+
+		measure 'Bandera mas economica' = ```
+				
+				VAR _Tabla = 
+				    FILTER(
+				        VALUES(vw_dim_sucursales[Bandera]),
+				        NOT ISBLANK([Indice Canasta Comparable])
+				    )
+				VAR _MinVal = MINX(_Tabla, [Indice Canasta Comparable])
+				RETURN
+				MAXX(FILTER(_Tabla, [Indice Canasta Comparable] = _MinVal), vw_dim_sucursales[Bandera])
+				```
+			lineageTag: 0f771d76-ad19-455e-a89d-180555298c52
+
+		measure 'KPI Ref Bandera Economica' = ```
+				
+				VAR _Tabla = 
+				    FILTER(
+				        VALUES(vw_dim_sucursales[Bandera]),
+				        NOT ISBLANK([Indice Canasta Comparable])
+				    )
+				VAR _MinVal = MINX(_Tabla, [Indice Canasta Comparable])
+				VAR _Diff = _MinVal - 100
+				RETURN
+				FORMAT(_MinVal, "0.0") & " • " & FORMAT(_Diff, "+0.0;-0.0;0.0") & " pts vs. mercado"
+				```
+			lineageTag: bb9a3bdc-0f7d-46b7-b26d-0164c330f769
+
+		measure 'Bandera mas cara' = ```
+				
+				VAR _Tabla = 
+				    FILTER(
+				        VALUES(vw_dim_sucursales[Bandera]),
+				        NOT ISBLANK([Indice Canasta Comparable])
+				    )
+				VAR _MaxVal = MAXX(_Tabla, [Indice Canasta Comparable])
+				RETURN
+				MAXX(FILTER(_Tabla, [Indice Canasta Comparable] = _MaxVal), vw_dim_sucursales[Bandera])
+				```
+			lineageTag: 18d1bd02-e3ce-4552-8cb7-1c7b37e7c498
+
+		measure 'KPI Ref Bandera Cara' = ```
+				
+				VAR _Tabla = 
+				    FILTER(
+				        VALUES(vw_dim_sucursales[Bandera]),
+				        NOT ISBLANK([Indice Canasta Comparable])
+				    )
+				VAR _MaxVal = MAXX(_Tabla, [Indice Canasta Comparable])
+				VAR _Diff = _MaxVal - 100
+				RETURN
+				FORMAT(_MaxVal, "0.0") & " • " & FORMAT(_Diff, "+0.0;-0.0;0.0") & " pts vs. mercado"
+				```
+			lineageTag: 3c42560a-6c78-483a-89ca-f6de8afb7470
+
+		measure 'Brecha entre extremos' = ```
+				
+				VAR _Tabla = 
+				    FILTER(
+				        VALUES(vw_dim_sucursales[Bandera]),
+				        NOT ISBLANK([Indice Canasta Comparable])
+				    )
+				VAR _MinVal = MINX(_Tabla, [Indice Canasta Comparable])
+				VAR _MaxVal = MAXX(_Tabla, [Indice Canasta Comparable])
+				RETURN
+				FORMAT(_MaxVal - _MinVal, "0.0") & " pts"
+				```
+			lineageTag: a930e261-fb72-47eb-a750-6fba5e3c77e8
+
+		measure 'KPI Ref Brecha' = "Amplitud entre banderas activas"
+			lineageTag: f2a90822-10a7-4a8b-a74c-698ffdda46aa
+
+		measure 'Cobertura de canasta' =
+				
+				[EANs Comparables con Dato] & " / 23 EAN"
+			lineageTag: 86e0f1eb-a6be-4534-aec2-8093a0141571
+
+		measure 'KPI Ref Cobertura' =
+				
+				FORMAT([Sucursales con Dato], "#,0") & " de " & FORMAT([Sucursales Activas Zona], "#,0") & " suc. (" & FORMAT([Cobertura Sucursales %], "0.0%") & ")"
+			lineageTag: d57a0ba1-615d-4dd2-927b-5a73fc0da461
+
+		measure 'Precio Relativo Mediana %' =
+				
+				VAR TablaEAN =
+				    CALCULATETABLE(
+				        VALUES( vw_dim_productos[ean] ),
+				        KEEPFILTERS( vw_dim_productos[es_canasta_comparable] = TRUE() )
+				    )
+				RETURN
+				AVERAGEX(
+				    TablaEAN,
+				    VAR PrecioBandera =
+				        CALCULATE( AVERAGE( vw_fact_precios[precio_lista] ) )
+				    VAR TablaBanderasMercado =
+				        CALCULATETABLE(
+				            FILTER(
+				                ADDCOLUMNS(
+				                    VALUES( vw_dim_sucursales[bandera_key] ),
+				                    "@PrecioB", CALCULATE( AVERAGE( vw_fact_precios[precio_lista] ) )
+				                ),
+				                NOT ISBLANK( [@PrecioB] )
+				            ),
+				            REMOVEFILTERS(
+				                vw_dim_sucursales[bandera_key],
+				                vw_dim_sucursales[Bandera]
+				            )
+				        )
+				    VAR MedianaMercado = MEDIANX( TablaBanderasMercado, [@PrecioB] )
+				    RETURN
+				    IF(
+				        NOT ISBLANK( PrecioBandera ) && MedianaMercado > 0,
+				        DIVIDE( PrecioBandera, MedianaMercado ),
+				        BLANK()
+				    )
+				)
+			formatString: 0.00%;-0.00%;0.00%
+			lineageTag: 6fe23522-339d-4709-9330-90225273b469
+
+		measure '% EAN Lider o Empate Minimo' =
+				
+				VAR TablaEAN =
+				    FILTER(
+				        CALCULATETABLE(
+				            VALUES( vw_dim_productos[ean] ),
+				            KEEPFILTERS( vw_dim_productos[es_canasta_comparable] = TRUE() )
+				        ),
+				        NOT ISBLANK( CALCULATE( AVERAGE( vw_fact_precios[precio_lista] ) ) )
+				    )
+				VAR TotalEvaluados = COUNTROWS( TablaEAN )
+				VAR EanLider =
+				    COUNTROWS(
+				        FILTER(
+				            TablaEAN,
+				            VAR PrecioBandera = CALCULATE( AVERAGE( vw_fact_precios[precio_lista] ) )
+				            VAR MinMercado =
+				                CALCULATE(
+				                    MINX(
+				                        VALUES( vw_dim_sucursales[bandera_key] ),
+				                        CALCULATE( AVERAGE( vw_fact_precios[precio_lista] ) )
+				                    ),
+				                    REMOVEFILTERS(
+				                        vw_dim_sucursales[bandera_key],
+				                        vw_dim_sucursales[Bandera]
+				                    )
+				                )
+				            RETURN
+				            NOT ISBLANK( MinMercado ) && PrecioBandera <= MinMercado + 0.01
+				        )
+				    )
+				RETURN
+				DIVIDE( EanLider, TotalEvaluados )
+			lineageTag: 1a929e74-e14e-4dfa-a251-abefe63a4c5a
+
+			annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+		measure 'CV Espacial Precio %' =
+				
+				AVERAGEX(
+				    VALUES( vw_dim_productos[ean] ),
+				    VAR SucursalesConDato =
+				        FILTER(
+				            ADDCOLUMNS(
+				                VALUES( vw_dim_sucursales[sucursal_key] ),
+				                "@PrecioSuc", CALCULATE( AVERAGE( vw_fact_precios[precio_lista] ) )
+				            ),
+				            NOT ISBLANK( [@PrecioSuc] )
+				        )
+				    VAR N_Suc = COUNTROWS( SucursalesConDato )
+				    VAR Media = AVERAGEX( SucursalesConDato, [@PrecioSuc] )
+				    VAR Desv  = STDEVX.P( SucursalesConDato, [@PrecioSuc] )
+				    RETURN
+				    IF( N_Suc >= 2 && Media > 0, DIVIDE( Desv, Media ), BLANK() )
+				)
+			formatString: 0.00%;-0.00%;0.00%
+			lineageTag: e9055ff1-3b4f-47a5-ae7f-8b43a9a26592
+
+		measure 'Dispersion intra-cadena' =
+				
+				AVERAGEX(
+				    VALUES( vw_dim_sucursales[bandera_key] ),
+				    [CV Espacial Precio %]
+				)
+			formatString: 0.00%;-0.00%;0.00%
+			lineageTag: 1c1b621e-54fb-489b-a48e-3cfcbfbfddc4
+
+		measure 'Ratio Max Min Precio' =
+				
+				AVERAGEX(
+				    VALUES( vw_dim_productos[ean] ),
+				    VAR SucursalesConDato =
+				        FILTER(
+				            ADDCOLUMNS(
+				                VALUES( vw_dim_sucursales[sucursal_key] ),
+				                "@PrecioSuc", CALCULATE( AVERAGE( vw_fact_precios[precio_lista] ) )
+				            ),
+				            NOT ISBLANK( [@PrecioSuc] )
+				        )
+				    VAR PMin = MINX( SucursalesConDato, [@PrecioSuc] )
+				    VAR PMax = MAXX( SucursalesConDato, [@PrecioSuc] )
+				    RETURN
+				    IF( COUNTROWS( SucursalesConDato ) >= 2 && PMin > 0, DIVIDE( PMax, PMin ), BLANK() )
+				)
+			formatString: 0.00
+			lineageTag: 32f24262-b2f4-4cad-a494-c65a42ba94e8
+
+		measure 'Lider vs mediana' =
+				
+				VAR Banderas = FILTER( ALLSELECTED( vw_dim_sucursales[Bandera] ), NOT ISBLANK( [Precio Relativo Mediana %] ) )
+				RETURN
+				MAXX( TOPN( 1, Banderas, [Precio Relativo Mediana %], ASC ), vw_dim_sucursales[Bandera] )
+			lineageTag: 16fb1c12-d1ed-4bee-84c1-0e006c88b52f
+
+		measure 'KPI Lider Mediana Ref' =
+				
+				VAR Banderas = FILTER( ALLSELECTED( vw_dim_sucursales[Bandera] ), NOT ISBLANK( [Precio Relativo Mediana %] ) )
+				VAR Val = MAXX( TOPN( 1, Banderas, [Precio Relativo Mediana %], ASC ), [Precio Relativo Mediana %] )
+				VAR Diff = ( Val - 1 ) * 100
+				RETURN
+				IF( NOT ISBLANK( Val ), FORMAT( Val, "0.0%" ) & " • " & FORMAT( Diff, "+0.0;-0.0;0.0" ) & " pts vs. mediana" )
+			lineageTag: 3026b9d2-bbde-4dc2-be9c-12e1776357b2
+
+		measure 'Mayor liderazgo en minimos' =
+				
+				VAR Banderas = FILTER( ALLSELECTED( vw_dim_sucursales[Bandera] ), NOT ISBLANK( [% EAN Lider o Empate Minimo] ) )
+				RETURN
+				MAXX( TOPN( 1, Banderas, [% EAN Lider o Empate Minimo], DESC ), vw_dim_sucursales[Bandera] )
+			lineageTag: 43e9457f-12da-4298-a71b-d727a7fd228f
+
+		measure 'KPI Lider Minimos Ref' =
+				
+				VAR Banderas = FILTER( ALLSELECTED( vw_dim_sucursales[Bandera] ), NOT ISBLANK( [% EAN Lider o Empate Minimo] ) )
+				VAR Val = MAXX( TOPN( 1, Banderas, [% EAN Lider o Empate Minimo], DESC ), [% EAN Lider o Empate Minimo] )
+				RETURN
+				IF( NOT ISBLANK( Val ), FORMAT( Val, "0.0%" ) & " de EAN evaluados en mínimo" )
+			lineageTag: 5d0e3d39-599c-4409-91ae-545be9ed4c4c
+
+		measure 'KPI Dispersion Intra Ref' =
+				
+				"Variación media entre sucursales propias"
+			lineageTag: b9143758-67e5-432b-8530-1cb8a6efe328
+
+		measure 'Producto mas disperso' =
+				
+				VAR Prods = FILTER( ALLSELECTED( vw_dim_productos[producto_canonico] ), NOT ISBLANK( [CV Espacial Precio %] ) )
+				RETURN
+				MAXX( TOPN( 1, Prods, [CV Espacial Precio %], DESC ), vw_dim_productos[producto_canonico] )
+			lineageTag: 2c2f29d9-84a5-4dee-aa48-1e28ce809391
+
+		measure 'KPI Producto Disperso Ref' =
+				
+				VAR Prods = FILTER( ALLSELECTED( vw_dim_productos[producto_canonico] ), NOT ISBLANK( [CV Espacial Precio %] ) )
+				VAR TopP = TOPN( 1, Prods, [CV Espacial Precio %], DESC )
+				VAR CV = MAXX( TopP, [CV Espacial Precio %] )
+				VAR Ratio = MAXX( TopP, [Ratio Max Min Precio] )
+				RETURN
+				IF( NOT ISBLANK( CV ), "CV " & FORMAT( CV, "0.0%" ) & " • Ratio " & FORMAT( Ratio, "0.00" ) & "x Máx/Mín" )
+			lineageTag: 7686c84a-0f5f-44bc-ae8c-32f6d9a5e931
+
+		measure 'Precio Min Sucursal' =
+				
+				MINX(
+				    FILTER(
+				        ADDCOLUMNS( VALUES( vw_dim_sucursales[sucursal_key] ), "@P", CALCULATE( AVERAGE( vw_fact_precios[precio_lista] ) ) ),
+				        NOT ISBLANK( [@P] )
+				    ),
+				    [@P]
+				)
+			lineageTag: d36aeae9-a32c-45f1-a537-eb90f5af2d65
+
+			annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+		measure 'Precio Mediana Sucursal' =
+				
+				MEDIANX(
+				    FILTER(
+				        ADDCOLUMNS( VALUES( vw_dim_sucursales[sucursal_key] ), "@P", CALCULATE( AVERAGE( vw_fact_precios[precio_lista] ) ) ),
+				        NOT ISBLANK( [@P] )
+				    ),
+				    [@P]
+				)
+			lineageTag: 0233e311-a876-4ce5-9d77-05f601dcdbcd
+
+			annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+		measure 'Precio Max Sucursal' =
+				
+				MAXX(
+				    FILTER(
+				        ADDCOLUMNS( VALUES( vw_dim_sucursales[sucursal_key] ), "@P", CALCULATE( AVERAGE( vw_fact_precios[precio_lista] ) ) ),
+				        NOT ISBLANK( [@P] )
+				    ),
+				    [@P]
+				)
+			lineageTag: 8800b7d8-82bf-42a7-8010-9b3a879cfa37
+
+			annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+		measure 'Titulo Dinamico Scatter Competitividad' =
+				
+				VAR Banderas = FILTER( ALLSELECTED( vw_dim_sucursales[Bandera] ), NOT ISBLANK( [Precio Relativo Mediana %] ) )
+				VAR TopLider = TOPN( 1, Banderas, [Precio Relativo Mediana %], ASC )
+				VAR NombreLider = MAXX( TopLider, vw_dim_sucursales[Bandera] )
+				VAR ValLider = MAXX( TopLider, [Precio Relativo Mediana %] )
+				RETURN
+				IF(
+				    COUNTROWS( Banderas ) >= 2,
+				    NombreLider & " lidera en " & FORMAT( ValLider, "0.0%" ) & " de la mediana; dispersión intra-cadena media de " & FORMAT( [Dispersion intra-cadena], "0.0%" ),
+				    "Competitividad vs. mediana y dispersión entre sucursales propias"
+				)
+			lineageTag: ff9d267a-9fb4-4ee0-ac09-aff6195e4e20
+
+		measure 'Titulo Dinamico Dispersion EAN' =
+				
+				VAR Productos = FILTER( ALLSELECTED( vw_dim_productos[producto_canonico] ), NOT ISBLANK( [CV Espacial Precio %] ) )
+				VAR TopDisp = TOPN( 1, Productos, [CV Espacial Precio %], DESC )
+				VAR ProdNombre = MAXX( TopDisp, vw_dim_productos[producto_canonico] )
+				VAR ProdCV = MAXX( TopDisp, [CV Espacial Precio %] )
+				RETURN
+				IF(
+				    COUNTROWS( Productos ) >= 1 && NOT ISBLANK( ProdCV ),
+				    "Mayor dispersión espacial en " & ProdNombre & " (CV " & FORMAT( ProdCV, "0.0%" ) & ")",
+				    "Coeficiente de variación espacial entre sucursales por producto"
+				)
+			lineageTag: 49b2ba00-8e50-44ab-9103-d7ddcb0d2458
+
+		measure 'Participación de canasta' =
+				
+				VAR EanTotales = DISTINCTCOUNT( vw_fact_precios[ean] )
+				VAR EanPromo =
+				    CALCULATE(
+				        DISTINCTCOUNT( vw_fact_precios[ean] ),
+				        KEEPFILTERS( vw_fact_precios[tiene_promo1] = TRUE() )
+				    )
+				RETURN
+				DIVIDE( EanPromo, EanTotales )
+			formatString: 0.0%;-0.0%;0.0%
+			lineageTag: 5967c1a8-d27d-4968-abcf-e1f460fae871
+
+		measure 'KPI Promos Ref Frecuencia' =
+				
+				VAR ObsPromo =
+				    CALCULATE(
+				        COUNTROWS( vw_fact_precios ),
+				        KEEPFILTERS( vw_fact_precios[tiene_promo1] = TRUE() )
+				    )
+				RETURN
+				FORMAT( ObsPromo, "#,##0" ) & " registros con oferta activa"
+			lineageTag: 3183723f-64f5-4735-ae6f-e1bc6261e3d0
+
+		measure 'KPI Promos Ref Profundidad' =
+				
+				"Descuento promedio sobre precio de lista"
+			lineageTag: 8da5ffda-ba83-4dd3-b731-fd37af26bb9a
+
+		measure 'KPI Promos Ref Participacion' =
+				
+				VAR EanPromo =
+				    CALCULATE(
+				        DISTINCTCOUNT( vw_fact_precios[ean] ),
+				        KEEPFILTERS( vw_fact_precios[tiene_promo1] = TRUE() )
+				    )
+				VAR EanTot = DISTINCTCOUNT( vw_fact_precios[ean] )
+				RETURN
+				EanPromo & " de " & EanTot & " EAN con al menos 1 oferta"
+			lineageTag: 46c008e2-397c-45b2-b648-5af67f717bdd
+
+		measure 'Bandera más promocional' =
+				
+				VAR Banderas =
+				    FILTER(
+				        ALLSELECTED( vw_dim_sucursales[Bandera] ),
+				        [Frecuencia promocional] > 0
+				    )
+				RETURN
+				MAXX( TOPN( 1, Banderas, [Frecuencia promocional], DESC ), vw_dim_sucursales[Bandera] )
+			lineageTag: 35aea57b-094b-4900-a7f9-d027a51a6707
+
+		measure 'KPI Bandera Top Promo Ref' =
+				
+				VAR Banderas =
+				    FILTER(
+				        ALLSELECTED( vw_dim_sucursales[Bandera] ),
+				        [Frecuencia promocional] > 0
+				    )
+				VAR TopB = TOPN( 1, Banderas, [Frecuencia promocional], DESC )
+				VAR Freq = MAXX( TopB, [Frecuencia promocional] )
+				VAR Prof = MAXX( TopB, [Profundidad media] )
+				RETURN
+				IF(
+				    NOT ISBLANK( Freq ),
+				    "Frecuencia " & FORMAT( Freq, "0.0%" ) & " • Profundidad " & FORMAT( Prof, "0.0%" )
+				)
+			lineageTag: 3d4f6f37-55b1-4210-bf69-a2f797173905
+
+		measure 'Titulo Dinamico Scatter Promos' =
+				
+				VAR Banderas =
+				    FILTER(
+				        ALLSELECTED( vw_dim_sucursales[Bandera] ),
+				        [Frecuencia promocional] > 0
+				    )
+				VAR TopB = TOPN( 1, Banderas, [Frecuencia promocional], DESC )
+				VAR Nombre = MAXX( TopB, vw_dim_sucursales[Bandera] )
+				VAR Freq = MAXX( TopB, [Frecuencia promocional] )
+				VAR Prof = MAXX( TopB, [Profundidad media] )
+				RETURN
+				IF(
+				    NOT ISBLANK( Freq ),
+				    Nombre & " lidera en frecuencia promocional (" & FORMAT( Freq, "0.0%" ) & "); profundidad media de " & FORMAT( Prof, "0.0%" ),
+				    "Estrategia promocional por bandera: frecuencia vs. profundidad"
+				)
+			lineageTag: fb307591-6577-4d40-948a-332ff993fb6c
+
+		measure 'Titulo Dinamico Promos Categoria' =
+				
+				VAR Cats =
+				    FILTER(
+				        ALLSELECTED( vw_dim_productos[categoria] ),
+				        [Frecuencia promocional] > 0
+				    )
+				VAR TopC = TOPN( 1, Cats, [Frecuencia promocional], DESC )
+				VAR CatNombre = MAXX( TopC, vw_dim_productos[categoria] )
+				VAR CatFreq = MAXX( TopC, [Frecuencia promocional] )
+				RETURN
+				IF(
+				    NOT ISBLANK( CatFreq ),
+				    CatNombre & " concentra la mayor frecuencia de ofertas (" & FORMAT( CatFreq, "0.0%" ) & ")",
+				    "Frecuencia y profundidad de promo1 por categoría"
+				)
+			lineageTag: 8bc61aa8-4c25-401b-b4d3-4cf060f51a45
+
+		measure 'Último paquete cargado' =
+				
+				FORMAT(MAX(run_log[Paquete]), "dd/MM/yyyy")
+			lineageTag: 14862209-6c89-46e2-8e30-63a020c96028
+
+		measure 'ETL Ref Desfase Dias' =
+				
+				VAR _UltPaquete = MAX(run_log[Paquete])
+				VAR _UltEjec = DATEVALUE(MAX(run_log[Ejecucion]))
+				VAR _DiasHoy = DATEDIFF(_UltPaquete, TODAY(), DAY)
+				RETURN
+				"Últ. corrida: " & FORMAT(_UltEjec, "dd/MM") & " • " & _DiasHoy & " días vs. hoy"
+			lineageTag: e3d04916-8af3-4f5b-9662-be3681fe623a
+
+		measure 'Última corrida n8n' =
+				
+				FORMAT(MAX(run_log[Ejecucion]), "dd/MM HH:mm")
+			lineageTag: 820f2eea-8b23-453b-bfb7-0a37f16ede42
+
+		measure 'ETL Ref Duracion Ultima' =
+				
+				VAR _MaxEjec = MAX(run_log[Ejecucion])
+				VAR _DurSeg = CALCULATE(SUM(run_log[Duracion (s)]), run_log[Ejecucion] = _MaxEjec)
+				VAR _Min = INT(DIVIDE(_DurSeg, 60))
+				VAR _Seg = MOD(ROUND(_DurSeg, 0), 60)
+				RETURN
+				"Tiempo total: " & _Min & "m " & _Seg & "s (" & FORMAT(_DurSeg, "#,0.0") & " s)"
+			lineageTag: 711be49b-b2bd-4df6-8b46-e0abe38af507
+
+		measure 'Archivos válidos por jornada' = ```
+				
+				VAR _Dias = DISTINCTCOUNT(run_log[Paquete])
+				VAR _Validos = 
+				    CALCULATE(
+				        COUNTROWS(run_log),
+				        run_log[tamano_bytes] > 0,
+				        ISBLANK(run_log[Detalle error]) || LEN(TRIM(run_log[Detalle error])) = 0
+				    )
+				RETURN
+				FORMAT(DIVIDE(_Validos, _Dias), "0.0") & " / día"
+				```
+			lineageTag: f0b04163-2fa4-4af6-8a2b-666944f35287
+
+		measure 'ETL Ref Esperado SEPA' =
+				
+				VAR _Dias = DISTINCTCOUNT(run_log[Paquete])
+				VAR _Vacios = COALESCE(CALCULATE(COUNTROWS(run_log), run_log[estado] = "VACIO"), 0)
+				VAR _Errores = COALESCE(CALCULATE(COUNTROWS(run_log), run_log[estado] <> "OK", run_log[estado] <> "VACIO", run_log[estado] <> "SIN_SUCURSALES_ZONA"), 0)
+				RETURN
+				"Esperado: 16 con dato + 1 vacío • Vacíos: " & FORMAT(DIVIDE(_Vacios, _Dias), "0.0") & "/día • Err: " & _Errores
+			lineageTag: d1d4252f-43d6-4134-a2c5-d227f2645206
+
+		measure 'Tasa de filtrado canasta' =
+				
+				DIVIDE(SUM(run_log[Filas guardadas]), SUM(run_log[Filas leidas]))
+			formatString: 0.00%;-0.00%;0.00%
+			lineageTag: eccd9b03-234b-47c3-96f8-9b115bb5c157
+
+		measure 'ETL Ref Volumen Filas' =
+				
+				FORMAT(DIVIDE(SUM(run_log[Filas guardadas]), 1000), "#,0.0") & "k guardadas de " & FORMAT(DIVIDE(SUM(run_log[Filas leidas]), 1000000), "0.00") & "M leídas"
+			lineageTag: 30a2b311-650f-41d9-9b87-48cf9a625c87
+
+		measure 'ETL Filas Guardadas' = SUM(run_log[Filas guardadas])
+			formatString: 0
+			lineageTag: 25398058-a3f7-4209-821b-8a2e0e15f8e1
+
+		measure 'ETL Filas Leidas' = SUM(run_log[Filas leidas])
+			formatString: 0
+			lineageTag: 7bf2ea32-9c71-43cf-b616-428acc0c8dd6
+
+		measure 'ETL Archivos Procesados' = COUNTROWS(run_log)
+			formatString: 0
+			lineageTag: 2b07aea8-0c31-4df9-ae7f-f79f8fd9ad8c
+
+		measure 'Tamano KB' = DIVIDE(SUM(run_log[tamano_bytes]), 1024)
+			formatString: 0.0
+			lineageTag: 9f966ac0-2ecd-4f3e-9cd8-5a946f5cdb4a
+
+		measure 'Color Fondo Bitacora ETL' =
+				
+				VAR _Estado = SELECTEDVALUE(run_log[estado])
+				VAR _Bytes = SUM(run_log[tamano_bytes])
+				RETURN
+				SWITCH(
+				    TRUE(),
+				    _Estado = "VACIO" || _Bytes = 0, "#FEF3C7",
+				    NOT ISBLANK(_Estado) && _Estado <> "OK" && _Estado <> "SIN_SUCURSALES_ZONA", "#FFE4E6",
+				    BLANK()
+				)
+			lineageTag: afc8bd79-9bb2-4720-be69-7c88d677caab
+
+		measure 'Titulo Dinamico ETL Volumen' =
+				
+				VAR _Dias = DISTINCTCOUNT(run_log[Paquete])
+				VAR _PromGuard = DIVIDE(SUM(run_log[Filas guardadas]), _Dias)
+				VAR _PromLeidas = DIVIDE(SUM(run_log[Filas leidas]), _Dias)
+				RETURN
+				"Ingesta diaria (" & _Dias & " paquetes): promedio de " & FORMAT(_PromGuard, "#,0") & " filas guardadas sobre " & FORMAT(DIVIDE(_PromLeidas, 1000000), "0.0") & "M leídas"
+			lineageTag: 4996a5db-2903-4155-a6ba-2c26481c03ca
+
+		measure 'Titulo Dinamico ETL Bitacora' =
+				
+				VAR _Total = COUNTROWS(run_log)
+				VAR _Vacios = COALESCE(CALCULATE(COUNTROWS(run_log), run_log[estado] = "VACIO"), 0)
+				VAR _Errores = COALESCE(CALCULATE(COUNTROWS(run_log), run_log[estado] <> "OK", run_log[estado] <> "VACIO", run_log[estado] <> "SIN_SUCURSALES_ZONA"), 0)
+				RETURN
+				"Bitácora de auditoría: " & FORMAT(_Total, "#,0") & " archivos (" & _Vacios & " vacíos tolerados, " & _Errores & " con error)"
+			lineageTag: b520e29c-8e50-408b-b644-3441b71e8b43
+
+		partition _medidas = m
+			mode: import
+			source =
+					let
+					    Source = Table.FromRows(Json.Document(Binary.Decompress(Binary.FromText("i44FAA==", BinaryEncoding.Base64), Compression.Deflate)), let _t = ((type nullable text) meta [Serialized.Text = true]) in type table [Column1 = _t]),
+					    #"Changed Type" = Table.TransformColumnTypes(Source,{{"Column1", type text}}),
+					    #"Removed Columns" = Table.RemoveColumns(#"Changed Type",{"Column1"})
+					in
+					    #"Removed Columns"
+
+		annotation PBI_ResultType = Table
+
+		annotation PBI_NavigationStepName = Navigation

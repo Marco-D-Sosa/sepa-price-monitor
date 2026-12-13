@@ -9,7 +9,7 @@ Guía para cuando llega un aviso de error o algo no se cargó. Los comandos asum
 | Aviso | Quién lo envía | Qué significa |
 | :--- | :--- | :--- |
 | Error de workflow | `sepa-error-handler` (Gmail) | Falló algún nodo de `sepa-price-monitor`: portal caído, catálogo sin fechas, error en el cargador, etc. El correo trae el último nodo ejecutado, el mensaje y el enlace a la ejecución. |
-| Alerta de precios | `sepa-price-monitor` (Gmail) | La ingesta terminó bien y hay variaciones atípicas de `precio_lista` (bajas > 15 % o subas > 30 %) respecto del día anterior. No es un error. |
+| Alerta de precios | `sepa-price-monitor` (Gmail) | La ingesta terminó bien y hay variaciones atípicas de `precio_lista` (bajas de 50 % o más o subas de 100 % o más) respecto del día anterior. No es un error. |
 
 ---
 

@@ -177,3 +177,9 @@
 - **Vencimiento a 60 días del sandbox (decisión del 2026-12-13: se acepta):** el backfill empieza a vencer a fines de enero de 2027. No fue posible habilitar la facturación (todas las opciones de pago disponibles fueron rechazadas: billeteras virtuales y PayPal), por lo que el proyecto sigue en el Sandbox. El reporte de Power BI conserva una instantánea de los datos (modo importación); las tablas y vistas de BigQuery vencen y la historia vencida no se recupera. Con una cuenta con facturación se quitaría la expiración y se conservaría el histórico completo.
 - **Historia corta:** el reporte cubre 13 paquetes diarios (del 29/11 al 11/12/2026), por lo que no sostiene conclusiones de tendencia.
 - **Canasta fija:** como los zips se borran a los 7 días y el portal conserva solo 7, no se puede reconstruir historia de EANs agregados más adelante.
+
+---
+
+## Ajustes posteriores
+
+- **Alerta de precios (v1.2):** los umbrales pasan de bajas > 15 % y subas > 30 % a bajas de 50 % o más (reducción a la mitad) y subas de 100 % o más (duplicación). En Argentina las variaciones de precio de lista de ese orden no son raras y generaban avisos diarios que no correspondían a errores; ahora la alerta solo marca variaciones extremas. Se actualizan el workflow exportado, el README y el runbook.

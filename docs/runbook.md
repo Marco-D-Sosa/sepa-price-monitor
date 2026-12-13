@@ -64,7 +64,7 @@ Para correr un control de calidad completo sobre lo cargado, usar `sql/quality_c
 | No llega ningún correo (ni de error ni de alerta) | Vencimiento de la autorización OAuth de Gmail (ver sección 5) o Docker apagado. | Revisar la credencial de Gmail en n8n y que el contenedor esté corriendo (`docker ps`). |
 | El workflow no corrió a la hora del trigger | La PC o Docker Desktop estaban apagados. | Al levantar el contenedor, el disparador de inicio completa los días pendientes dentro de la ventana de 7 días. |
 | Un día falta en `fact_precios` y ya pasaron más de 7 días | El portal solo conserva los últimos 7 días. | No es recuperable; documentar el hueco. |
-| Fallan consultas o falta historia antigua en BigQuery | Vencimiento de 60 días del BigQuery Sandbox. | Ver `README.md`, sección de limitaciones. |
+| Fallan consultas o falta historia antigua en BigQuery | Vencimiento de 60 días del BigQuery Sandbox (aceptado; ver `README.md`, sección de limitaciones). | El reporte de Power BI conserva la instantánea importada. Para seguir cargando después del vencimiento, ejecutar antes `sql/schema.sql` y `sql/views.sql`, de modo que las tablas vuelvan con su partición y clustering. La historia vencida no se recupera. |
 
 ---
 

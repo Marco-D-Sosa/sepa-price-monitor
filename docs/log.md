@@ -1,8 +1,8 @@
-# Bitácora técnica: sepa-price-monitor (Etapas 0 a 2)
+# Bitácora técnica: sepa-price-monitor (Etapas 0 a 3)
 
 - **Repositorio:** `https://github.com/Marco-D-Sosa/sepa-price-monitor`
-- **Actualizada:** 2026-12-09
-- **Estado:** Etapas 0, 1 y 2 cerradas.
+- **Actualizada:** 2026-12-12
+- **Estado:** Etapas 0 a 3 cerradas.
 
 ---
 
@@ -93,7 +93,58 @@
 | :--- | :--- |
 | Guarda por "día incompleto" | Descartada. El portal sube un único zip completo por día (hacia las 12:00, según una fuente), así que alcanza con atrasar la hora del trigger. |
 | Correo en los workflows | Se mantiene en el repo: ya es público en el perfil de GitHub. |
-| Vencimiento del sandbox | BigQuery Sandbox: tablas, vistas y particiones vencen a los 60 días y no admite DML. Se pospone hasta terminar el proyecto. Para pasar a facturación, la tarjeta de Mercado Pago fue rechazada y PayPal no está disponible en Argentina. |
+| Vencimiento del sandbox | BigQuery Sandbox: tablas, vistas y particiones vencen a los 60 días y no admite DML. Se pospuso la decisión. Mitigación adoptada en la etapa 3: vistas regenerables (`sql/views.sql`) y reporte de Power BI en modo importación, que conserva una instantánea de los datos. Para pasar a facturación, la tarjeta de Mercado Pago fue rechazada y PayPal no está disponible en Argentina. |
+
+---
+
+## Etapa 3: Vistas analíticas y dashboard (BigQuery + Power BI Desktop)
+
+- **Cierre:** 2026-12-12.
+- **Herramientas:** SQL (BigQuery Sandbox), DAX y Power BI Desktop en modo importación.
+- **Entregables:** `sql/views.sql`, `powerbi/sepa_price_monitor.pbix` (4 páginas visibles y 3 ocultas), `powerbi/medidas.tmdl`, `powerbi/theme.json` y `powerbi/modelo-y-medidas.md` (estructura del modelo y catálogo de 67 medidas).
+
+### 3.1. Vistas en BigQuery y modelo en Power BI
+- **Vistas regenerables (`sql/views.sql`):** se crean con `CREATE OR REPLACE VIEW`, para poder reconstruirlas ante el vencimiento a 60 días del sandbox, que además no admite DML. Esquema estrella en el dataset `sepa_monitor`:
+  - `vw_dim_sucursales` (grano `sucursal_key`): último registro vigente (`datos_vigentes = TRUE`) de cada sucursal en CABA, GBA, La Plata y Mar del Plata, con `bandera_key`, nombre de bandera y razón social.
+  - `vw_fact_precios` (grano `fecha_paquete` + `sucursal_key` + `ean`): precios con `precio_lista > 0` y registros vigentes tanto en hechos como en comercios.
+  - `vw_dim_productos` (grano `ean`): los 23 productos de la canasta, con su cobertura por banderas, su continuidad temporal y `es_canasta_comparable`.
+- **Por qué no una tabla única:** unir todo con un `INNER JOIN` habría descartado las sucursales de la zona que un día no informan ninguno de los 23 EAN (sesgando al alza la cobertura) y habría complicado las relaciones por claves compuestas en Power BI.
+- **Chequeo de integridad inicial:** 23 EAN únicos, 1.802 sucursales únicas, 365.320 filas de hechos, 0 registros huérfanos y 0 precios inválidos.
+- **Promociones (`promo1` frente a `promo2`):** la auditoría encontró 42.813 filas con `tiene_promo = TRUE` y `precio_promo1` vacío, que correspondían solo a `precio_promo2`, condicionada a un medio de pago o a fidelidad y no comparable con la promoción general. Se incorporaron `tiene_promo1` y `tiene_promo2` a `vw_fact_precios`, y los precios regulares siguen siendo el denominador. Sobre 398.755 filas válidas: 85.215 (21,37 %) con alguna promoción, de las cuales 37.824 (9,49 %) con `promo1` (48 de ellas también con `promo2`) y 47.391 solo con `promo2`.
+- **Canasta comparable (`es_canasta_comparable`):** todos los EAN tienen continuidad del 100 % de los días. En cobertura transversal sobre 17 banderas activas, 22 EAN están presentes en 12 a 15 banderas y uno solo en 11 (`7791337010826`, yogur bebible frutilla botella 190 g). Criterio: presencia en 12 o más banderas y continuidad completa, lo que retiene 22 de 23 EAN en las 4 categorías. Los faltantes no se imputan: se omiten del promedio equiponderado.
+- **Conexión y modelo:** conector nativo de Google BigQuery (OAuth) en modo importación, para conservar una instantánea local frente al vencimiento de 60 días. `dim_fecha` marcada como tabla de fechas, vinculada `1:*` (dirección única) con `vw_fact_precios`, junto con `vw_dim_sucursales` y `vw_dim_productos`.
+- **Validación cruzada de SQL contra Power BI** (coincidencia exacta al segundo decimal):
+  - **Caso 1** (2026-12-04, EAN `7790895000997`, CABA): 12 banderas y 920 observaciones. Las cadenas tradicionales con CV de 0,00 % ($6.350,00; Vea $6.290,00) frente a tiendas de conveniencia de estaciones de servicio con precios superiores (Axion con CV 1,92 %, Deheza con 2,16 %).
+  - **Caso 2** (2026-12-04, La Plata): coincidencia exacta en 9 banderas, desde Supermercados DIA (97,10) hasta Disco (101,86) y Deheza (133,65), sobre 7 EAN.
+  - **Caso 3** (2026-12-04, 4 subzonas): 1.803 sucursales activas, 1.555 con dato (86,25 %), 11,82 % con `promo1` y 16,08 % con `promo2`, con 248 sucursales sin productos de la canasta preservadas en el conteo.
+
+### 3.2. Dashboard y auditoría de la ingesta
+- **Sistema visual (lienzo de 1920 × 1080 px, tema `powerbi/theme.json`):** banda superior oscura (`#0F172A`) con la pregunta de negocio como título de página y navegación entre las 4 hojas visibles, barra de segmentadores desplegables con botón para restablecer y pie metodológico fijo (precios declarados, no ventas; ventana corta sin inferencia de tendencias). Paleta funcional: verde (`#0D9488`) para precios bajos y baja dispersión, gris (`#64748B`) para el rango neutro, coral (`#E11D48`) para sobreprecio y alta dispersión, y ámbar (`#D97706`) para promociones y alertas de la ingesta. Los títulos de los gráficos principales son dinámicos y calculan el hallazgo según los filtros activos.
+- **Página a, Índice de precios de la canasta por bandera (Base 100):** 4 tarjetas KPI, ranking de banderas por `Indice Canasta Comparable` con línea en 100 y barras de error entre la categoría mínima y máxima de cada cadena, matriz `Bandera × Categoría` y tooltip personalizado de bandera.
+  - Brecha de 44,9 puntos entre Maxi (85,8) y Deheza (130,7) sobre 22 de 23 EAN comparables y 1.748 de 1.803 sucursales (96,9 %).
+  - Se detectó un sesgo de canal: tiendas de conveniencia de estaciones de servicio (de +25 % a +31 %) y farmacias con cobertura parcial de categorías, lo que motivó usar la mediana como referencia en la página b.
+- **Página b, Competitividad y dispersión espacial:** 4 tarjetas KPI, gráfico de dispersión de `Precio Relativo Mediana %` (línea en 100 %) contra `CV Espacial Precio %` (línea del promedio en 1,48 %) con tamaño por `Sucursales con Dato`, ranking de dispersión por producto y tooltip personalizado de producto (360 × 230 px).
+  - Maxi lidera frente a la mediana (87,7 %, 12,3 puntos por debajo) y tiene el menor precio del mercado en el 72,7 % de los EAN comparables. El núcleo supermercadista se ubica entre el 98 % y el 104 %.
+  - Toledo registra la mayor dispersión entre sus propias sucursales (4,6 %). La gaseosa lima limón sin azúcar 1,5 L es el producto con mayor dispersión espacial (CV 12,5 % y ratio máximo/mínimo de 2,17).
+  - Depuración de DAX: se corrigió un error de evaluación de `MAX()` sobre la columna booleana `es_canasta_comparable` y una transición de contexto faltante en `MEDIANX`, reemplazándolos por `CALCULATETABLE` con `KEEPFILTERS` y `ADDCOLUMNS` filtrado.
+- **Página c, Promociones generales (`promo1`):** 4 tarjetas KPI, gráfico de dispersión de `Frecuencia promocional` contra `Profundidad media` con tamaño por `Participación de canasta`, gráfico combinado por categoría y matriz `Bandera × Categoría`.
+  - Frecuencia general de 9,5 % (37.824 registros con `promo1` activa), profundidad media de descuento de 24,8 % sobre el precio de lista y participación del 100 % de los EAN monitoreados (23 de 23).
+  - Cooperativa Obrera lidera en frecuencia (25,3 %, con 19,8 % de profundidad), La Anónima destaca en profundidad (28,6 %) y Supermercados DIA combina frecuencia y profundidad altas (17,1 % y 25,1 %). Lácteos concentra la mayor frecuencia por categoría (14,0 %).
+- **Página d, Frescura de los datos y auditoría de la ingesta:** `run_log` entra como tabla independiente (sin relaciones), con segmentadores propios de `Paquete` y `Estado`, para no cruzar la granularidad de archivos con las dimensiones comerciales.
+  - 294 registros de archivos en 13 paquetes (29/11 al 11/12/2026); última corrida el 11/12 a las 17:37, con 71,3 s de duración.
+  - 606.100 filas guardadas sobre 263,57 millones de filas crudas leídas (retención de 0,23 %), con 3 archivos `VACIO` (0 KB) tolerados y 0 errores.
+  - Los picos de 32 y 48 registros en algunas jornadas corresponden a re-ejecuciones acumuladas en la bitácora; los totales de esta página las incluyen, mientras que el análisis de precios queda aislado de ellas por `datos_vigentes = TRUE`.
+- **Documentación:** `powerbi/modelo-y-medidas.md` describe el modelo y las 67 medidas, y `powerbi/medidas.tmdl` permite recrear las medidas DAX con sus formatos desde *TMDL View*.
+
+### Decisiones de esta etapa
+
+| Tema | Decisión |
+| :--- | :--- |
+| Vistas en lugar de tablas | Vistas regenerables, por el vencimiento de 60 días del sandbox y la ausencia de DML. |
+| Tabla única plana | Descartada: el `INNER JOIN` eliminaría sucursales sin productos de la canasta y sesgaría la cobertura. |
+| `promo1` y `promo2` | Separadas. El dashboard evalúa solo `promo1`; `promo2` queda como control porque depende del medio de pago o de la fidelidad. |
+| Referencia de comparación | La mediana entre banderas, para no distorsionar la comparación con el sesgo de canal (estaciones de servicio y farmacias). |
+| Modo de conexión | Importación, para conservar una instantánea local de los datos. |
 
 ---
 
@@ -109,10 +160,14 @@
 | Resumen de la carga 2026-12-08 | 28 comercios, 1.613 sucursales, 31.622 precios, 16 filas de log | Reproceso manual |
 | Corrida diaria completa (del disparo al correo) | **≈ 3 min** | Medición propia |
 | Resto de la corrida (por diferencia) | ≈ 2 min: descarga del zip, carga final a BigQuery, consultas y envío del correo | Cálculo a partir de las dos filas anteriores |
+| Modelo en Power BI (etapa 3) | 398.755 filas válidas de precios en el corte de la etapa 3.1, 22 de 23 EAN comparables y 1.803 sucursales activas (2026-12-04) | Etapa 3.1 |
+| Filas de `vw_fact_precios` en BigQuery (13 paquetes, 29/11 al 11/12) | 432.574 | Consulta en BigQuery del 2026-12-12 |
+| Bitácora `run_log` (13 paquetes, 29/11 al 11/12) | 294 registros, 606.100 filas guardadas y 263,57 millones leídas (sumas que incluyen re-ejecuciones); última corrida el 11/12 a las 17:37 en 71,3 s | Página d del dashboard |
 
 ---
 
 ## Limitaciones y riesgos abiertos
 
-- **Vencimiento a 60 días del sandbox:** el backfill empieza a vencer a fines de enero de 2027.
+- **Vencimiento a 60 días del sandbox:** el backfill empieza a vencer a fines de enero de 2027. El reporte de Power BI conserva una instantánea de los datos (modo importación), pero las tablas y vistas de BigQuery vencerán si no se habilita la facturación.
+- **Historia corta:** el reporte cubre 13 paquetes diarios (del 29/11 al 11/12/2026), por lo que no sostiene conclusiones de tendencia.
 - **Canasta fija:** como los zips se borran a los 7 días y el portal conserva solo 7, no se puede reconstruir historia de EANs agregados más adelante.

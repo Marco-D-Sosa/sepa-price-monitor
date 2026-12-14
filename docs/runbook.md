@@ -46,7 +46,7 @@ Un día con `ERROR_ZIP` queda **parcialmente cargado** y el workflow **no lo rei
 2. Corré el cargador dentro del contenedor, reemplazando la fecha:
 
 ```bash
-docker exec n8n python /workspace/scripts/sepa_loader.py --fecha AAAA-MM-DD --zip /workspace/data/sepa_AAAA-MM-DD.zip
+docker exec n8n python -u /workspace/scripts/sepa_loader.py --fecha AAAA-MM-DD --zip /workspace/data/sepa_AAAA-MM-DD.zip
 ```
 
 3. Un código de salida 0 indica que todo terminó bien; 1 indica que hubo algún error (el detalle sale por pantalla).

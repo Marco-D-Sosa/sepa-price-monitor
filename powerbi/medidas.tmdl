@@ -360,9 +360,8 @@ createOrReplace
 				    )
 				RETURN
 				DIVIDE( EanLider, TotalEvaluados )
+			formatString: 0.0%;-0.0%;0.0%
 			lineageTag: 1a929e74-e14e-4dfa-a251-abefe63a4c5a
-
-			annotation PBI_FormatHint = {"isGeneralNumber":true}
 
 		measure 'CV Espacial Precio %' =
 				
@@ -648,7 +647,8 @@ createOrReplace
 		measure 'ETL Ref Desfase Dias' =
 				
 				VAR _UltPaquete = MAX(run_log[Paquete])
-				VAR _UltEjec = DATEVALUE(MAX(run_log[Ejecucion]))
+				VAR _MaxEjec = MAX(run_log[Ejecucion])
+				VAR _UltEjec = DATE(YEAR(_MaxEjec), MONTH(_MaxEjec), DAY(_MaxEjec))
 				VAR _DiasHoy = DATEDIFF(_UltPaquete, TODAY(), DAY)
 				RETURN
 				"Últ. corrida: " & FORMAT(_UltEjec, "dd/MM") & " • " & _DiasHoy & " días vs. hoy"
@@ -689,7 +689,7 @@ createOrReplace
 				VAR _Vacios = COALESCE(CALCULATE(COUNTROWS(run_log), run_log[estado] = "VACIO"), 0)
 				VAR _Errores = COALESCE(CALCULATE(COUNTROWS(run_log), run_log[estado] <> "OK", run_log[estado] <> "VACIO", run_log[estado] <> "SIN_SUCURSALES_ZONA"), 0)
 				RETURN
-				"Esperado: 16 con dato + 1 vacío • Vacíos: " & FORMAT(DIVIDE(_Vacios, _Dias), "0.0") & "/día • Err: " & _Errores
+				"Esperado: 15 a 17 por jornada • Vacíos: " & _Vacios & " en " & _Dias & " jornadas • Err: " & _Errores
 			lineageTag: d1d4252f-43d6-4134-a2c5-d227f2645206
 
 		measure 'Tasa de filtrado canasta' =
@@ -763,3 +763,4 @@ createOrReplace
 		annotation PBI_ResultType = Table
 
 		annotation PBI_NavigationStepName = Navigation
+

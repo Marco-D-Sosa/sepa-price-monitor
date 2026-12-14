@@ -10,7 +10,7 @@ Pipeline *end-to-end* de ingeniería de datos, orquestación y monitoreo de prec
 2. **Transformación y carga (`scripts/sepa_loader.py`):** recibe el zip diario ya descargado (no consulta el catálogo ni descarga nada), lee los zips internos de cada comercio sin extraer el paquete completo a disco, normaliza comercios, sucursales y precios vigentes para las zonas y EANs objetivo (`config/canasta_ean.csv`), calcula indicadores promocionales (`tiene_promo`, `descuento_promo1_pct`) y carga el resultado en BigQuery.
 3. **Almacenamiento analítico (`sql/schema.sql`):** carga idempotente en el dataset `sepa_monitor` de **BigQuery Sandbox** bajo un esquema estrella particionado por `fecha_paquete` y clusterizado por `ean`, `id_comercio` e `id_bandera`, junto con trazabilidad operativa en `run_log`.
 4. **Alertas (`workflows/`):** notificaciones por **Gmail (OAuth2)** ante anomalías de precios o fallos de ejecución.
-5. **Explotación BI (Etapa 3):** consumo de vistas analíticas en BigQuery desde **Power BI Desktop** para el seguimiento de dispersión de precios entre cadenas, dinámica promocional y evolución temporal de la canasta.
+5. **Explotación BI:** consumo de vistas analíticas en BigQuery desde **Power BI Desktop** para el seguimiento de dispersión de precios entre cadenas, dinámica promocional y evolución temporal de la canasta.
 
 ---
 
@@ -23,11 +23,18 @@ sepa-price-monitor/
 ├── docs/
 │   ├── data-dictionary.md           # Diccionario de datos de los CSV de SEPA
 │   └── runbook.md                   # Qué hacer ante avisos de error y cómo reprocesar un día
+│   ├── log.md                       # Bitácora técnica por etapas
+├── powerbi/
+│   ├── sepa_price_monitor.pbix      # Reporte (importación desde BigQuery; 4 páginas visibles)
+│   ├── medidas.tmdl                 # Script TMDL con las 67 medidas DAX
+│   ├── theme.json                   # Tema visual "SEPA Monitor Ejecutivo"
+│   └── modelo-y-medidas.md          # Modelo, páginas y catálogo de medidas
 ├── scripts/
 │   └── sepa_loader.py               # Lectura del zip diario, filtrado y carga a BigQuery
 ├── sql/
 │   ├── schema.sql                   # DDL de tablas dimensionales, hechos y auditoría
 │   └── quality_checks.sql           # Consultas de control de calidad sobre fact_precios
+│   ├── views.sql                    # Vistas regenerables para Power BI
 ├── workflows/
 │   ├── sepa-price-monitor.json      # Workflow principal de ingesta, limpieza y alertas
 │   └── sepa-error-handler.json      # Workflow centralizado de captura de errores
@@ -51,6 +58,7 @@ sepa-price-monitor/
 | `dim_comercios` | Dimensión | Partición: `fecha_paquete` | Razón social, CUIT y bandera comercial de cada cadena informante. |
 | `dim_sucursales` | Dimensión | Partición: `fecha_paquete` | Ubicación geográfica (`latitud`, `longitud`, `localidad`, `provincia`, `subzona`) de las bocas filtradas. |
 | `run_log` | Auditoría | — | Registro por archivo procesado con filas leídas/guardadas, tamaño, duración y estado de ejecución. |
+| `vw_fact_precios`, `vw_dim_sucursales`, `vw_dim_productos` | Vistas | — | Capa analítica para Power BI (`sql/views.sql`), regenerable con `CREATE OR REPLACE VIEW`. |
 
 ---
 
@@ -90,10 +98,21 @@ docker compose up -d
 La forma recomendada es dentro del contenedor, donde ya están Python, las dependencias y la clave:
 
 ```bash
-docker exec n8n python /workspace/scripts/sepa_loader.py --fecha 2026-12-08 --zip /workspace/data/sepa_2026-12-08.zip
+docker exec n8n python -u /workspace/scripts/sepa_loader.py --fecha 2026-12-08 --zip /workspace/data/sepa_2026-12-08.zip
 ```
 
 El comando es idempotente: volver a correr una fecha reemplaza su partición sin duplicar filas.
+
+---
+
+### 4. Primera puesta en marcha
+
+1. **BigQuery:** crear el proyecto y el dataset `sepa_monitor` en el Sandbox, y ejecutar en el editor `sql/schema.sql` y después `sql/views.sql`. Si usás otro nombre de proyecto, cambiar `PROJECT_ID` en `scripts/sepa_loader.py`.
+2. **Cuenta de servicio:** crearla con los roles *BigQuery Data Editor* y *BigQuery Job User*, y guardar su clave como se indica en la sección 1.
+3. **n8n:** con el contenedor levantado, importar primero `workflows/sepa-error-handler.json` y después `workflows/sepa-price-monitor.json` (menú del workflow → *Import from File*).
+4. **Credencial de Gmail:** asignarla en los dos nodos de Gmail (`Send a message` y `Enviar alerta de precios`) y cambiar el correo de destino.
+5. **Error Workflow:** en los ajustes de `sepa-price-monitor`, seleccionar `sepa-error-handler`. Los IDs que traen los JSON son los de la instancia original.
+6. **Activar** ambos workflows.
 
 ---
 

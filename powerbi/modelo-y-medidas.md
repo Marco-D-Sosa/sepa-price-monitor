@@ -117,7 +117,7 @@
 | `Última corrida n8n` | Texto | Fecha y hora (`dd/MM HH:mm`) de la última ejecución registrada. |
 | `ETL Ref Duracion Ultima` | Texto | `Tiempo total: Xm Ys (Z s)`: suma de `Duracion (s)` de la última ejecución. |
 | `Archivos válidos por jornada` | Texto | `N / día`: registros con `tamano_bytes > 0` y sin detalle de error, divididos por las jornadas (paquetes) auditadas. |
-| `ETL Ref Esperado SEPA` | Texto | Referencia fija ("Esperado: 16 con dato + 1 vacío"), más los vacíos por día y la cantidad de errores (estados distintos de `OK`, `VACIO` y `SIN_SUCURSALES_ZONA`). |
+| `ETL Ref Esperado SEPA` | Texto | Referencia fija ("Esperado: 15 a 17 con dato por jornada"), más la cantidad de vacíos y de jornadas auditadas y la cantidad de errores (estados distintos de `OK`, `VACIO` y `SIN_SUCURSALES_ZONA`). |
 | `Tasa de filtrado canasta` | Porcentaje | `Filas guardadas / Filas leidas`: proporción de filas crudas que quedan en la canasta. |
 | `ETL Ref Volumen Filas` | Texto | `Xk guardadas de Y M leídas`. |
 | `ETL Filas Guardadas` | Entero | Suma de filas de la canasta guardadas en BigQuery. |
@@ -134,5 +134,5 @@
 
 - **Fecha de corte:** el reporte es una instantánea al 11/12/2026. Las medidas que usan `TODAY()` (`ETL Ref Desfase Dias`) muestran un desfase que crece si el archivo se abre más adelante.
 - **Medidas de `run_log`:** como la tabla no tiene relaciones, las medidas ETL no responden a los segmentadores de zona, categoría o bandera.
-- **Valores escritos fijos:** el total de 23 EAN en `Cobertura de canasta`, la referencia de 16 archivos con dato más 1 vacío en `ETL Ref Esperado SEPA` y los umbrales de 98 y 102 en `Color Semántico Índice`.
+- **Valores escritos fijos:** el total de 23 EAN en `Cobertura de canasta`, la referencia de 15 a 17 archivos con dato por jornada en `ETL Ref Esperado SEPA` y los umbrales de 98 y 102 en `Color Semántico Índice`.
 - **Precios de góndola:** los datos son precios de lista informados por los comercios, no ventas. La historia disponible es de pocas semanas, por lo que el reporte no sostiene conclusiones de tendencia.

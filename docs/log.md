@@ -79,7 +79,7 @@
 
 ### 2.3. Revisión y ajustes posteriores (2026-12-08 y 2026-12-09)
 - **Revisión del repo completo** con estas correcciones:
-  - **Falla silenciosa del catálogo:** el nodo `Detectar fechas faltantes` ahora lanza un error si el catálogo no devuelve ninguna fecha, lo que dispara el aviso. Probado: la salida vacía es normal cuando todas las fechas ya están cargadas (10 fechas, del 29/11 al 08/12).
+  - **Falla silenciosa del catálogo:** el nodo `Detectar fechas faltantes` ahora lanza un error si el catálogo no devuelve ninguna fecha, lo que dispara el aviso. Probado: la salida vacía es normal cuando todas las fechas del catálogo (7, una por día de la semana) ya están cargadas; en BigQuery había 10 fechas cargadas, del 29/11 al 08/12.
   - **`Leer resumen run_log`:** "Execute Once" activado y ventana del resumen ampliada, para evitar correos duplicados y resúmenes incompletos en cargas largas.
   - **Hora del trigger diario:** reprogramado a las 13:00 ART, después de la publicación diaria del paquete en el portal.
   - **`README.md` actualizado:** el cargador solo lee el zip y carga a BigQuery (la consulta al catálogo y la descarga las hace n8n); árbol de carpetas completo (`LICENSE`, `quality_checks.sql`, `docs/`); aclaración de `${USERPROFILE}` (solo Windows); sección de decisiones y limitaciones; ejecución manual con `docker exec`.
@@ -158,7 +158,7 @@
 
 | Métrica | Valor | Fuente |
 | :--- | :--- | :--- |
-| Tamaño del paquete diario (2026-12-04) | 325.261 KB comprimidos, 16 zips válidos + 1 vacío | Diccionario de datos |
+| Tamaño del paquete diario (2026-12-04) | 325.261 KB comprimidos, 16 zips con dato | Diccionario de datos |
 | Filas leídas, paquete 2026-12-04 | 14.736.611 | Diccionario de datos |
 | Corrida del cargador, paquete 2026-12-08 | 16 zips, ≈ 14,1 millones de filas leídas, **31.622 precios guardados** (≈ 0,22 %) | Reproceso manual |
 | Tiempo de procesamiento del cargador | **≈ 70 s** (suma de los tiempos por zip) | Reproceso manual |
@@ -180,6 +180,16 @@
 
 ---
 
-## Ajustes posteriores
+### Revisión previa a la publicación (2026-12-13)
 
-- **Alerta de precios (v1.2):** los umbrales pasan de bajas > 15 % y subas > 30 % a bajas de 50 % o más (reducción a la mitad) y subas de 100 % o más (duplicación). En Argentina las variaciones de precio de lista de ese orden no son raras y generaban avisos diarios que no correspondían a errores; ahora la alerta solo marca variaciones extremas. Se actualizan el workflow exportado, el README y el runbook.
+Revisión completa del repo (cargador, SQL, workflows, medidas DAX y documentación) cruzando cada archivo con los demás. Correcciones:
+
+- **Alerta de precios:** los umbrales pasan de bajas > 15 % y subas > 30 % a bajas de 50 % o más (reducción a la mitad) y subas de 100 % o más (duplicación). En Argentina las variaciones de precio de lista de ese orden no son raras y generaban avisos diarios que no correspondían a errores; ahora la alerta solo marca variaciones extremas. Se actualiza el workflow exportado.
+- **Seguridad:** el puerto de n8n queda ligado a `127.0.0.1` en `docker-compose.yml`, porque `Execute Command` está habilitado.
+- **Comando del cargador:** README y runbook usan `docker exec n8n python -u ...`, como en el resto de la documentación.
+- **Nombre del tema:** `powerbi/theme.JSON` pasa a `powerbi/theme.json`, que es como lo citan `modelo-y-medidas.md` y este log.
+- **README:** se agregan `sql/views.sql`, `docs/log.md` y `powerbi/` al árbol y las tres vistas a la tabla del modelo, se quita la mención a "Etapa 3" y se suma la sección "Primera puesta en marcha".
+- **Diccionario de datos (v1.1):** se marcan como excluidas de BigQuery las columnas que el cargador no guarda y se agrega la sección 6 (correspondencia entre CSV y tablas, campos derivados, campos de las vistas y estructura de `run_log`).
+- **Composición diaria del paquete:** según `run_log`, cada jornada trae entre 15 y 17 zips con dato, y un zip de 0 KB apareció solo el 29/11, el 30/11 y el 01/12. Dejó de ser cierta la referencia "16 con dato + 1 vacío": se corrigen el diccionario, `modelo-y-medidas.md`, la medida `ETL Ref Esperado SEPA` (ahora "Esperado: 15 a 17 con dato por jornada") y las menciones de este log.
+- **Power BI:** `% EAN Lider o Empate Minimo` pasa a formato porcentaje y `ETL Ref Desfase Dias` deja de usar `DATEVALUE`, para no depender de la configuración regional. Se actualizan `medidas.tmdl` y el `.pbix`.
+- **Catálogo CKAN:** se comprobó contra el portal que lista 7 fechas (07/12 al 13/12) y que las 7 se pueden descargar, lo que confirma la ventana de 7 días. Se corrige la sección 2.3, donde las "10 fechas" eran las cargadas en BigQuery.

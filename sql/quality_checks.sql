@@ -82,3 +82,15 @@ LEFT JOIN (
 WHERE f.id_sucursal IS NULL
 GROUP BY 1, 2, 3, 4
 ORDER BY 1 DESC, 5 DESC;
+
+-- 6. Duplicados en la clave de dim_comercios (esperado: 0 filas)
+SELECT fecha_paquete, id_comercio, id_bandera, COUNT(*) AS repeticiones
+FROM `sepa-price-monitor.sepa_monitor.dim_comercios`
+GROUP BY 1, 2, 3
+HAVING COUNT(*) > 1;
+
+-- 7. Duplicados en la clave de dim_sucursales (esperado: 0 filas)
+SELECT fecha_paquete, id_comercio, id_bandera, id_sucursal, COUNT(*) AS repeticiones
+FROM `sepa-price-monitor.sepa_monitor.dim_sucursales`
+GROUP BY 1, 2, 3, 4
+HAVING COUNT(*) > 1;

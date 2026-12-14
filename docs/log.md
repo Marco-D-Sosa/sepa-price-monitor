@@ -1,7 +1,7 @@
 # Bitácora técnica: sepa-price-monitor (Etapas 0 a 3)
 
 - **Repositorio:** `https://github.com/Marco-D-Sosa/sepa-price-monitor`
-- **Actualizada:** 2026-12-13
+- **Actualizada:** 2026-12-14
 - **Estado:** Etapas 0 a 3 cerradas.
 
 ---
@@ -16,8 +16,8 @@
 | Pregunta de negocio | ¿Cómo compiten las cadenas en precio y promociones? ¿Qué tan dispersos están los precios del mismo producto entre sucursales? ¿Qué tan frecuentes y profundas son las promociones? |
 | Zona | La Plata, GBA y Mar del Plata (además de CABA, que queda dentro del filtro del AMBA). |
 | Orquestación | n8n local con Docker Compose en Windows. n8n Cloud queda descartado por el tamaño del paquete diario (~325 MB comprimidos, varios GB descomprimidos). |
-| Almacenamiento | Se previó SQLite al inicio y se cambió a **BigQuery** (se priorizó sumarlo al CV; no cambia nada práctico para el proyecto). |
-| Ritmo de trabajo | Proyecto propio, sin tablero de GitHub Projects ni plazos obligatorios. Trabajo dividido en etapas, cada una con su propio asistente de IA y un traspaso entre etapas. |
+| Almacenamiento | Se previó SQLite al inicio y se optó por **BigQuery** para modelar un esquema estrella particionado y clusterizado en la nube. |
+| Estructura de desarrollo | Desarrollo incremental dividido en cuatro etapas: definición, ingesta y modelo en BigQuery, orquestación en n8n y visualización en Power BI. |
 
 ### Ejecución
 - Instalación de Docker Desktop y del contenedor de n8n; creación de la cuenta local.
@@ -92,7 +92,7 @@ Estructura del paquete: el 2026-12-04 el paquete tuvo 16 zips internos con dato 
 | Tema | Decisión |
 | :--- | :--- |
 | Guarda por "día incompleto" | Descartada. El portal sube un único zip completo por día (hacia las 12:00, según una fuente), así que alcanza con atrasar la hora del trigger. |
-| Correo en los workflows | Se mantiene en el repo: ya es público en el perfil de GitHub. |
+| Correo en los workflows | Se mantiene el destinatario configurado en los JSON exportados; las credenciales OAuth2 se almacenan cifradas en el volumen de n8n. |
 | Vencimiento del sandbox | BigQuery Sandbox: tablas, vistas y particiones vencen a los 60 días y no admite DML. Mitigación adoptada en la etapa 3: vistas regenerables (`sql/views.sql`) y reporte de Power BI en modo importación, que conserva una instantánea de los datos. |
 
 ---
@@ -101,7 +101,7 @@ Estructura del paquete: el 2026-12-04 el paquete tuvo 16 zips internos con dato 
 
 - **Cierre:** 2026-12-12.
 - **Herramientas:** SQL (BigQuery Sandbox), DAX y Power BI Desktop en modo importación.
-- **Entregables:** `sql/views.sql`, `powerbi/sepa_price_monitor.pbix` (4 páginas visibles y 2 ocultas), `powerbi/medidas.tmdl`, `powerbi/theme.json` y `powerbi/modelo-y-medidas.md` (estructura del modelo y catálogo de 67 medidas).
+- **Entregables:** `sql/views.sql`, `powerbi/sepa_price_monitor.pbix` (4 páginas visibles y 2 ocultas), `powerbi/medidas.tmdl`, `powerbi/theme.json` y `powerbi/README.md` (estructura del modelo y catálogo de 67 medidas).
 
 ### 3.1. Vistas en BigQuery y modelo en Power BI
 - **Vistas regenerables (`sql/views.sql`):** se crean con `CREATE OR REPLACE VIEW`, para poder reconstruirlas ante el vencimiento a 60 días del sandbox, que además no admite DML. Esquema estrella en el dataset `sepa_monitor`:
@@ -134,11 +134,11 @@ Estructura del paquete: el 2026-12-04 el paquete tuvo 16 zips internos con dato 
   - 294 registros de archivos en 13 paquetes (29/11 al 11/12/2026); última corrida el 11/12 a las 17:37, con 71,3 s de duración.
   - 606.100 filas guardadas sobre 263,57 millones de filas crudas leídas (retención de 0,23 %), con 3 archivos `VACIO` (0 KB) tolerados y 0 errores.
   - Los picos de 32 y 48 registros en algunas jornadas corresponden a re-ejecuciones acumuladas en la bitácora; los totales de esta página las incluyen, mientras que el análisis de precios queda aislado de ellas por `datos_vigentes = TRUE`.
-- **Documentación:** `powerbi/modelo-y-medidas.md` describe el modelo y las 67 medidas, y `powerbi/medidas.tmdl` permite recrear las medidas DAX con sus formatos desde *TMDL View*.
+- **Documentación:** `powerbi/README.md` describe el modelo y las 67 medidas, y `powerbi/medidas.tmdl` permite recrear las medidas DAX con sus formatos desde *TMDL View*.
 
 ### 3.3. Ajustes posteriores (2026-12-13)
 - **Pie de página:** se elimina la mención a la "ventana de ~10 días", porque la ventana crece con cada carga diaria y el valor quedaba desactualizado.
-- **Página auxiliar de validación:** al inicio de la etapa se usó una página auxiliar para validar la cobertura y contrastar el modelo contra BigQuery; se eliminó al confirmar que los datos coincidían. `powerbi/modelo-y-medidas.md` describe ahora 4 páginas visibles y 2 ocultas.
+- **Página auxiliar de validación:** al inicio de la etapa se usó una página auxiliar para validar la cobertura y contrastar el modelo contra BigQuery; se eliminó al confirmar que los datos coincidían. `powerbi/README.md` describe ahora 4 páginas visibles y 2 ocultas.
 - **Hallazgos de la página c:** contrastados con BigQuery sobre 13 paquetes (432.574 filas). La frecuencia general pasa de 9,5 % a 9,7 % (42.123 registros con `promo1`) y la profundidad media de 24,8 % a 25,3 %; Limpieza (13,9 %) pasa a liderar la frecuencia por categoría, por delante de Lácteos (13,6 %).
 - **Vencimiento del sandbox:** se decide aceptarlo, porque no fue posible habilitar la facturación; `README.md` y `docs/runbook.md` se actualizan en consecuencia (ver "Limitaciones y riesgos abiertos").
 
@@ -165,7 +165,7 @@ Estructura del paquete: el 2026-12-04 el paquete tuvo 16 zips internos con dato 
 | Zips más pesados | comercio 15: 3.897.502 filas en 19,75 s; comercio 10: 3.518.830 filas en 19,67 s | Reproceso manual |
 | Resumen de la carga 2026-12-08 | 28 comercios, 1.613 sucursales, 31.622 precios, 16 filas de log | Reproceso manual |
 | Corrida diaria completa (del disparo al correo) | **≈ 3 min** | Medición propia |
-| Resto de la corrida (por diferencia) | ≈ 2 min: descarga del zip, carga final a BigQuery, consultas y envío del correo | Cálculo a partir de las dos filas anteriores |
+| Resto de la corrida (por diferencia) | ≈ 2 min: descarga del zip, carga final a BigQuery, consultas y envío del correo | Diferencia entre corrida total y cargador |
 | Modelo en Power BI (etapa 3) | 398.755 filas válidas de precios en el corte de la etapa 3.1, 22 de 23 EAN comparables y 1.803 sucursales activas (2026-12-04) | Etapa 3.1 |
 | Filas de `vw_fact_precios` en BigQuery (13 paquetes, 29/11 al 11/12) | 432.574 | Consulta en BigQuery del 2026-12-12 |
 | Bitácora `run_log` (13 paquetes, 29/11 al 11/12) | 294 registros, 606.100 filas guardadas y 263,57 millones leídas (sumas que incluyen re-ejecuciones); última corrida el 11/12 a las 17:37 en 71,3 s | Página d del dashboard |
@@ -175,7 +175,7 @@ Estructura del paquete: el 2026-12-04 el paquete tuvo 16 zips internos con dato 
 ## Limitaciones y riesgos abiertos
 
 - **Vencimiento a 60 días del sandbox (decisión del 2026-12-13: se acepta):** el backfill empieza a vencer a fines de enero de 2027. No fue posible habilitar la facturación, por lo que el proyecto sigue en el Sandbox. El reporte de Power BI conserva una instantánea de los datos (modo importación); las tablas y vistas de BigQuery vencen y la historia vencida no se recupera. Con una cuenta con facturación se quitaría la expiración y se conservaría el histórico completo.
-- **Historia corta:** el reporte cubre 13 paquetes diarios (del 29/11 al 11/12/2026), por lo que no sostiene conclusiones de tendencia.
+- **Historia corta:** el reporte cubre 15 paquetes diarios (del 29/11 al 13/12/2026), por lo que no sostiene conclusiones de tendencia.
 - **Canasta fija:** como los zips se borran a los 7 días y el portal conserva solo 7, no se puede reconstruir historia de EANs agregados más adelante.
 
 ---
@@ -187,9 +187,11 @@ Revisión completa del repo (cargador, SQL, workflows, medidas DAX y documentaci
 - **Alerta de precios:** los umbrales pasan de bajas > 15 % y subas > 30 % a bajas de 50 % o más (reducción a la mitad) y subas de 100 % o más (duplicación). En Argentina las variaciones de precio de lista de ese orden no son raras y generaban avisos diarios que no correspondían a errores; ahora la alerta solo marca variaciones extremas. Se actualiza el workflow exportado.
 - **Seguridad:** el puerto de n8n queda ligado a `127.0.0.1` en `docker-compose.yml`, porque `Execute Command` está habilitado.
 - **Comando del cargador:** README y runbook usan `docker exec n8n python -u ...`, como en el resto de la documentación.
-- **Nombre del tema:** `powerbi/theme.JSON` pasa a `powerbi/theme.json`, que es como lo citan `modelo-y-medidas.md` y este log.
+- **Nombre del tema:** `powerbi/theme.JSON` pasa a `powerbi/theme.json`, que es como lo citan `README.md` y este log.
 - **README:** se agregan `sql/views.sql`, `docs/log.md` y `powerbi/` al árbol y las tres vistas a la tabla del modelo, se quita la mención a "Etapa 3" y se suma la sección "Primera puesta en marcha".
 - **Diccionario de datos (v1.1):** se marcan como excluidas de BigQuery las columnas que el cargador no guarda y se agrega la sección 6 (correspondencia entre CSV y tablas, campos derivados, campos de las vistas y estructura de `run_log`).
-- **Composición diaria del paquete:** según `run_log`, cada jornada trae entre 15 y 17 zips con dato, y un zip de 0 KB apareció solo el 29/11, el 30/11 y el 01/12. Dejó de ser cierta la referencia "16 con dato + 1 vacío": se corrigen el diccionario, `modelo-y-medidas.md`, la medida `ETL Ref Esperado SEPA` (ahora "Esperado: 15 a 17 con dato por jornada") y las menciones de este log.
+- **Composición diaria del paquete:** según `run_log`, cada jornada trae entre 15 y 17 zips con dato, y un zip de 0 KB apareció solo el 29/11, el 30/11 y el 01/12. Dejó de ser cierta la referencia "16 con dato + 1 vacío": se corrigen el diccionario, `README.md`, la medida `ETL Ref Esperado SEPA` (ahora "Esperado: 15 a 17 por jornada") y las menciones de este log.
 - **Power BI:** `% EAN Lider o Empate Minimo` pasa a formato porcentaje y `ETL Ref Desfase Dias` deja de usar `DATEVALUE`, para no depender de la configuración regional. Se actualizan `medidas.tmdl` y el `.pbix`.
 - **Catálogo CKAN:** se comprobó contra el portal que lista 7 fechas (07/12 al 13/12) y que las 7 se pueden descargar, lo que confirma la ventana de 7 días. Se corrige la sección 2.3, donde las "10 fechas" eran las cargadas en BigQuery.
+- **Capturas del dashboard:** se incorporan las 4 vistas principales (`1920 × 1080` px) en `docs/assets/`.
+- **Actualización de corte del reporte:** se refresca el `.pbix` y `powerbi/README.md` al corte del `13/12/2026` (15 paquetes diarios, `500.114` filas válidas en `vw_fact_precios` y `327` registros en `run_log`).

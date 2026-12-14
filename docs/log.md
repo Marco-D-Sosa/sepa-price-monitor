@@ -93,7 +93,7 @@ Estructura del paquete: el 2026-12-04 el paquete tuvo 16 zips internos con dato 
 | :--- | :--- |
 | Guarda por "día incompleto" | Descartada. El portal sube un único zip completo por día (hacia las 12:00, según una fuente), así que alcanza con atrasar la hora del trigger. |
 | Correo en los workflows | Se mantiene en el repo: ya es público en el perfil de GitHub. |
-| Vencimiento del sandbox | BigQuery Sandbox: tablas, vistas y particiones vencen a los 60 días y no admite DML. Se pospuso la decisión. Mitigación adoptada en la etapa 3: vistas regenerables (`sql/views.sql`) y reporte de Power BI en modo importación, que conserva una instantánea de los datos. Para pasar a facturación, la tarjeta de Mercado Pago fue rechazada y PayPal no está disponible en Argentina. |
+| Vencimiento del sandbox | BigQuery Sandbox: tablas, vistas y particiones vencen a los 60 días y no admite DML. Mitigación adoptada en la etapa 3: vistas regenerables (`sql/views.sql`) y reporte de Power BI en modo importación, que conserva una instantánea de los datos. |
 
 ---
 
@@ -174,7 +174,7 @@ Estructura del paquete: el 2026-12-04 el paquete tuvo 16 zips internos con dato 
 
 ## Limitaciones y riesgos abiertos
 
-- **Vencimiento a 60 días del sandbox (decisión del 2026-12-13: se acepta):** el backfill empieza a vencer a fines de enero de 2027. No fue posible habilitar la facturación (todas las opciones de pago disponibles fueron rechazadas: billeteras virtuales y PayPal), por lo que el proyecto sigue en el Sandbox. El reporte de Power BI conserva una instantánea de los datos (modo importación); las tablas y vistas de BigQuery vencen y la historia vencida no se recupera. Con una cuenta con facturación se quitaría la expiración y se conservaría el histórico completo.
+- **Vencimiento a 60 días del sandbox (decisión del 2026-12-13: se acepta):** el backfill empieza a vencer a fines de enero de 2027. No fue posible habilitar la facturación, por lo que el proyecto sigue en el Sandbox. El reporte de Power BI conserva una instantánea de los datos (modo importación); las tablas y vistas de BigQuery vencen y la historia vencida no se recupera. Con una cuenta con facturación se quitaría la expiración y se conservaría el histórico completo.
 - **Historia corta:** el reporte cubre 13 paquetes diarios (del 29/11 al 11/12/2026), por lo que no sostiene conclusiones de tendencia.
 - **Canasta fija:** como los zips se borran a los 7 días y el portal conserva solo 7, no se puede reconstruir historia de EANs agregados más adelante.
 

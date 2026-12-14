@@ -1,6 +1,6 @@
 # SEPA Price Monitor
 
-Pipeline *end-to-end* de ingeniería de datos, orquestación y monitoreo de precios minoristas basado en los datos abiertos del **Sistema Electrónico de Publicidad de Precios Argentinos (SEPA)**. El sistema ingesta diariamente los paquetes publicados en el portal nacional, filtra productos de una canasta testigo y sucursales de **La Plata, Gran Buenos Aires (GBA) y Mar del Plata**, almacena el histórico particionado en **Google BigQuery** y dispara alertas automáticas ante anomalías de precios o fallos de ejecución.
+Pipeline *end-to-end* de ingeniería de datos, orquestación y monitoreo de precios minoristas basado en los datos abiertos del **Sistema Electrónico de Publicidad de Precios Argentinos (SEPA)**. El sistema ingesta diariamente los paquetes publicados en el portal nacional, filtra productos de una canasta testigo y sucursales de **CABA, Gran Buenos Aires (GBA), La Plata y Mar del Plata**, almacena el histórico particionado en **Google BigQuery** y dispara alertas automáticas ante anomalías de precios o fallos de ejecución.
 
 ---
 
@@ -22,8 +22,8 @@ sepa-price-monitor/
 │   └── canasta_ean.csv              # Catálogo maestro de productos (EANs y categorías)
 ├── docs/
 │   ├── data-dictionary.md           # Diccionario de datos de los CSV de SEPA
-│   └── runbook.md                   # Qué hacer ante avisos de error y cómo reprocesar un día
 │   ├── log.md                       # Bitácora técnica por etapas
+│   └── runbook.md                   # Qué hacer ante avisos de error y cómo reprocesar un día
 ├── powerbi/
 │   ├── sepa_price_monitor.pbix      # Reporte (importación desde BigQuery; 4 páginas visibles)
 │   ├── medidas.tmdl                 # Script TMDL con las 67 medidas DAX
@@ -32,9 +32,9 @@ sepa-price-monitor/
 ├── scripts/
 │   └── sepa_loader.py               # Lectura del zip diario, filtrado y carga a BigQuery
 ├── sql/
+│   ├── quality_checks.sql           # Consultas de control de calidad sobre fact_precios
 │   ├── schema.sql                   # DDL de tablas dimensionales, hechos y auditoría
-│   └── quality_checks.sql           # Consultas de control de calidad sobre fact_precios
-│   ├── views.sql                    # Vistas regenerables para Power BI
+│   └── views.sql                    # Vistas regenerables para Power BI
 ├── workflows/
 │   ├── sepa-price-monitor.json      # Workflow principal de ingesta, limpieza y alertas
 │   └── sepa-error-handler.json      # Workflow centralizado de captura de errores

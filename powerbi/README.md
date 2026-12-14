@@ -16,7 +16,7 @@
 
 ### Tablas y relaciones
 - **Esquema estrella comercial (`1:*`, dirección única):**
-  - **`vw_fact_precios` (hechos):** granularidad `(fecha_paquete, id_comercio, id_bandera, id_sucursal, ean)`, filtrada a `datos_vigentes = TRUE` y `precio_lista > 0` en CABA, GBA, La Plata y Mar del Plata. Incluye 23 EAN monitoreados en 4 categorías (*Almacén básico*, *Bebidas sin alcohol*, *Lácteos* y *Limpieza*) y 500.114 registros en 15 paquetes diarios (29/11 al 13/12/2026)..
+  - **`vw_fact_precios` (hechos):** granularidad `(fecha_paquete, sucursal_key, ean)`, filtrada a `datos_vigentes = TRUE` y `precio_lista > 0` en CABA, GBA, La Plata y Mar del Plata. Incluye 23 EAN monitoreados en 4 categorías (*Almacén básico*, *Bebidas sin alcohol*, *Lácteos* y *Limpieza*) y 500.114 registros en 15 paquetes diarios (29/11 al 13/12/2026).
   - **`vw_dim_sucursales` (dimensión geográfica y comercial):** clave `sucursal_key`, vinculada a `vw_fact_precios`; atributos `bandera_key`, `Bandera`, `subzona`, `localidad` y `provincia`.
   - **`vw_dim_productos` (dimensión de catálogo):** clave `ean`, vinculada a `vw_fact_precios`; atributos `producto_canonico`, `categoria` y `es_canasta_comparable` (`TRUE` en 22 de los 23 EAN, los que están presentes en 12 o más banderas y en el 100 % de las jornadas).
   - **`dim_fecha` (calendario DAX):** columna `Date` marcada como tabla de fechas y vinculada `1:*` con `vw_fact_precios[fecha_paquete]`.
@@ -65,7 +65,7 @@ ADDCOLUMNS(
   3. **`c. Promociones`:** segmentadores sincronizados, 4 tarjetas KPI, un gráfico de dispersión de `[Frecuencia promocional]` contra `[Profundidad media]` con tamaño por `[Participación de canasta]` (solo evalúa `promo1` y excluye `promo2`), un gráfico combinado de columnas y línea por categoría y una matriz de calor `Bandera × Categoría`.
   4. **`d. Frescura ETL`:** segmentadores propios de auditoría (`Paquete` y `Estado`, con botón para restablecer), 4 tarjetas KPI operativos sobre `run_log`, un gráfico combinado diario de filas guardadas contra filas leídas, columnas apiladas por corte (`sepa_1` frente a `sepa_2`) y una tabla de bitácora con formato condicional para archivos `VACIO` (0 KB) y errores.
 - **Ocultas (2):**
-  1. **`Tooltip - Detalle Bandera` (`340 x 230` px):** asignada al ranking principal de la página a.
+  1. **`Tooltip - Detalle Bandera` (`340 x 230` px):** asignada al ranking principal y a la matriz Bandera × Categoría de la página a.
   2. **`Tooltip - Detalle Producto` (`360 × 230` px):** asignada al ranking de dispersión por producto de la página b; muestra el precio mínimo, mediano y máximo, y el ratio máximo/mínimo entre sucursales.
 
 ---
@@ -170,7 +170,7 @@ ADDCOLUMNS(
 
 ## 3. Notas de uso
 
-- **Fecha de corte:** el reporte es una instantánea al 13/12/2026.. Las medidas que usan `TODAY()` (`ETL Ref Desfase Dias`) muestran un desfase que crece si el archivo se abre más adelante.
+- **Fecha de corte:** el reporte es una instantánea al 13/12/2026. Las medidas que usan `TODAY()` (`ETL Ref Desfase Dias`) muestran un desfase que crece si el archivo se abre más adelante.
 - **Medidas de `run_log`:** como la tabla no tiene relaciones, las medidas ETL no responden a los segmentadores de zona, categoría o bandera.
 - **Valores escritos fijos:** el total de 23 EAN en `Cobertura de canasta`, la referencia de 15 a 17 archivos con dato por jornada en `ETL Ref Esperado SEPA` y los umbrales de 98 y 102 en `Color Semántico Índice`.
 - **Precios de góndola:** los datos son precios de lista informados por los comercios, no ventas. La historia disponible es de pocas semanas, por lo que el reporte no sostiene conclusiones de tendencia.

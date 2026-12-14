@@ -1,7 +1,7 @@
 # Estructura del modelo y catálogo de medidas DAX
 
 **Reporte:** `powerbi/sepa_price_monitor.pbix`
-**Medidas (script reproducible):** `powerbi/medidas.tmdl`, exportado desde *TMDL View* en Power BI Desktop. Recrea únicamente la tabla `_medidas` (67 medidas); las vistas, las relaciones y las demás tablas deben existir en el modelo.
+**Medidas (script reproducible):** `powerbi/medidas.tmdl`, exportado desde *TMDL View* en Power BI Desktop. Recrea únicamente la tabla `_medidas` (67 medidas); las vistas, las relaciones y las demás tablas deben existir en el modelo, con los renombres y la tabla de fechas descritos en la sección 1 (*Renombres de columnas y tabla de fechas*)..
 **Tema visual:** `powerbi/theme.json` (*SEPA Monitor Ejecutivo*).
 **Modo de conexión:** importación desde Google BigQuery (`sepa_monitor`), para conservar una instantánea local frente al vencimiento de 60 días de BigQuery Sandbox.
 **Fecha de corte de los datos:** 11/12/2026.
@@ -19,6 +19,41 @@
 - **Tablas independientes (sin relaciones):**
   - **`run_log`:** bitácora acumulativa de las ingestas diarias que ejecuta n8n (294 registros de archivos entre el 29/11/2026 y el 11/12/2026, con cortes `sepa_1` y `sepa_2`). Se mantiene aislada para evitar filtros cruzados inválidos desde las dimensiones comerciales.
   - **`_medidas`:** tabla que aloja exclusivamente las medidas DAX del proyecto.
+
+### Renombres de columnas y tabla de fechas
+
+Las medidas de `medidas.tmdl` usan nombres que se definen en Power Query, no en BigQuery. Para recrear el modelo hay que aplicar estos renombres antes de importar el TMDL.
+
+- **`vw_dim_sucursales`:** `bandera_nombre` pasa a `Bandera`. El resto de las columnas conserva el nombre de la vista.
+- **`run_log`:** se renombran nueve columnas con `Table.RenameColumns`; `archivo` y `tamano_bytes` conservan su nombre.
+
+| Columna en BigQuery | Nombre en el modelo |
+| :--- | :--- |
+| `fecha_paquete` | `Paquete` |
+| `fecha_ejecucion` | `Ejecucion` |
+| `id_comercio` | `Comercio` |
+| `grupo_sepa` | `Corte` |
+| `estado` | `Estado` |
+| `duracion_seg` | `Duracion (s)` |
+| `filas_leidas` | `Filas leidas` |
+| `filas_guardadas` | `Filas guardadas` |
+| `error` | `Detalle error` |
+
+- **`dim_fecha`:** tabla calculada (no está en BigQuery). Después de crearla, marcar la columna `Date` como tabla de fechas y relacionarla `1:*` con `vw_fact_precios[fecha_paquete]`.
+
+```dax
+dim_fecha = 
+VAR MinFecha = MIN(vw_fact_precios[fecha_paquete])
+VAR MaxFecha = MAX(vw_fact_precios[fecha_paquete])
+RETURN
+ADDCOLUMNS(
+    CALENDAR(MinFecha, MaxFecha),
+    "fecha_texto", FORMAT([Date], "yyyy-mm-dd"),
+    "dia_semana_num", WEEKDAY([Date], 2),
+    "dia_semana", FORMAT([Date], "ddd"),
+    "es_fin_de_semana", WEEKDAY([Date], 2) >= 6
+)
+```
 
 ### Páginas (`1920 × 1080` px)
 - **Visibles (4):**

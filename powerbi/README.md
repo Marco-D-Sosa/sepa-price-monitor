@@ -1,7 +1,7 @@
 # Estructura del modelo y catálogo de medidas DAX
 
 **Reporte:** `powerbi/sepa_price_monitor.pbix`
-**Medidas (script reproducible):** `powerbi/medidas.tmdl`, exportado desde *TMDL View* en Power BI Desktop. Recrea únicamente la tabla `_medidas` (67 medidas); las vistas, las relaciones y las demás tablas deben existir en el modelo, con los renombres y la tabla de fechas descritos en la sección 1 (*Renombres de columnas y tabla de fechas*)..
+**Medidas (script reproducible):** `powerbi/medidas.tmdl`, exportado desde *TMDL View* en Power BI Desktop. Recrea únicamente la tabla `_medidas` (67 medidas); las vistas, las relaciones y las demás tablas deben existir en el modelo, con los renombres y la tabla de fechas descritos en la sección 1 (*Renombres de columnas y tabla de fechas*).
 **Tema visual:** `powerbi/theme.json` (*SEPA Monitor Ejecutivo*).
 **Modo de conexión:** importación desde Google BigQuery (`sepa_monitor`), para conservar una instantánea local frente al vencimiento de 60 días de BigQuery Sandbox.
 **Fecha de corte de los datos:** 11/12/2026.
@@ -21,7 +21,6 @@
   - **`_medidas`:** tabla que aloja exclusivamente las medidas DAX del proyecto.
 
 ### Renombres de columnas y tabla de fechas
-
 Las medidas de `medidas.tmdl` usan nombres que se definen en Power Query, no en BigQuery. Para recrear el modelo hay que aplicar estos renombres antes de importar el TMDL.
 
 - **`vw_dim_sucursales`:** `bandera_nombre` pasa a `Bandera`. El resto de las columnas conserva el nombre de la vista.
@@ -62,7 +61,7 @@ ADDCOLUMNS(
   3. **`c. Promociones`:** segmentadores sincronizados, 4 tarjetas KPI, un gráfico de dispersión de `[Frecuencia promocional]` contra `[Profundidad media]` con tamaño por `[Participación de canasta]` (solo evalúa `promo1` y excluye `promo2`), un gráfico combinado de columnas y línea por categoría y una matriz de calor `Bandera × Categoría`.
   4. **`d. Frescura ETL`:** segmentadores propios de auditoría (`Paquete` y `Estado`, con botón para restablecer), 4 tarjetas KPI operativos sobre `run_log`, un gráfico combinado diario de filas guardadas contra filas leídas, columnas apiladas por corte (`sepa_1` frente a `sepa_2`) y una tabla de bitácora con formato condicional para archivos `VACIO` (0 KB) y errores.
 - **Ocultas (2):**
-  1. **`Tooltip - Detalle Bandera`:** asignada al ranking principal de la página a.
+  1. **`Tooltip - Detalle Bandera` (`340 x 230` px):** asignada al ranking principal de la página a.
   2. **`Tooltip - Detalle Producto` (`360 × 230` px):** asignada al ranking de dispersión por producto de la página b; muestra el precio mínimo, mediano y máximo, y el ratio máximo/mínimo entre sucursales.
 
 ---
@@ -152,7 +151,7 @@ ADDCOLUMNS(
 | `Última corrida n8n` | Texto | Fecha y hora (`dd/MM HH:mm`) de la última ejecución registrada. |
 | `ETL Ref Duracion Ultima` | Texto | `Tiempo total: Xm Ys (Z s)`: suma de `Duracion (s)` de la última ejecución. |
 | `Archivos válidos por jornada` | Texto | `N / día`: registros con `tamano_bytes > 0` y sin detalle de error, divididos por las jornadas (paquetes) auditadas. |
-| `ETL Ref Esperado SEPA` | Texto | Referencia fija ("Esperado: 15 a 17 con dato por jornada"), más la cantidad de vacíos y de jornadas auditadas y la cantidad de errores (estados distintos de `OK`, `VACIO` y `SIN_SUCURSALES_ZONA`). |
+| `ETL Ref Esperado SEPA` | Texto | Referencia fija ("Esperado: 15 a 17 por jornada"), más la cantidad de vacíos y de jornadas auditadas y la cantidad de errores (estados distintos de `OK`, `VACIO` y `SIN_SUCURSALES_ZONA`). |
 | `Tasa de filtrado canasta` | Porcentaje | `Filas guardadas / Filas leidas`: proporción de filas crudas que quedan en la canasta. |
 | `ETL Ref Volumen Filas` | Texto | `Xk guardadas de Y M leídas`. |
 | `ETL Filas Guardadas` | Entero | Suma de filas de la canasta guardadas en BigQuery. |

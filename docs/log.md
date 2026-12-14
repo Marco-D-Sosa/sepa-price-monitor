@@ -42,13 +42,13 @@ Estructura del paquete: el 2026-12-04 el paquete tuvo 16 zips internos con dato 
 - **Canasta:** 23 EAN curados en `config/canasta_ean.csv`, en 4 categorías (lácteos, almacén básico, bebidas sin alcohol y limpieza). Solo productos con EAN estándar, que son los comparables entre cadenas.
 
 ### 3. Modelo en BigQuery (`sql/schema.sql`, dataset `sepa_monitor`)
-- `fact_precios` (partición por `fecha_paquete`, cluster por `ean`, `id_comercio`, `id_bandera`), `dim_productos`, `dim_comercios` y `dim_sucursales` (particionadas por `fecha_paquete`) y `run_log` (auditoría por archivo).
+- `fact_precios` (partición por `fecha_paquete`, cluster por `ean`, `id_comercio`, `id_bandera`),`dim_comercios` y `dim_sucursales` (particionadas por `fecha_paquete`), `dim_productos` (sin partición, se recarga completa en cada corrida) y `run_log` (auditoría por archivo, sin partición).
 - Control de calidad en `sql/quality_checks.sql`.
 
 ### 4. Cargador (`scripts/sepa_loader.py`)
 - Lee los zips internos en streaming, sin extraer el paquete a disco; filtra primero por zona y después por canasta.
 - Calcula `tiene_promo` y `descuento_promo1_pct`; aplica la regla de precedencia `sepa_2` sobre `sepa_1`.
-- Carga idempotente: las tablas de hechos y dimensiones se reemplazan por partición (`WRITE_TRUNCATE`), de modo que reprocesar una fecha no duplica filas; `run_log` se agrega (`WRITE_APPEND`).
+- Carga idempotente: fact_precios, dim_comercios y dim_sucursales se reemplazan por partición (WRITE_TRUNCATE) y dim_productos se recarga completa, de modo que reprocesar una fecha no duplica filas; `run_log` se agrega (`WRITE_APPEND`).
 - Registra un estado por zip (`OK`, `SIN_SUCURSALES_ZONA`, `OMITIDO_SEPA2`, `VACIO`, `ERROR_ZIP`) y termina con código de salida 1 si hubo errores.
 
 ### 5. Backfill y calidad (7 particiones)
@@ -74,7 +74,7 @@ Estructura del paquete: el 2026-12-04 el paquete tuvo 16 zips internos con dato 
 ### 2.2. Resiliencia, retención, alertas y documentación
 - **Errores:** workflow `sepa-error-handler.json` (`Error Trigger` + Gmail con OAuth2) enlazado como *Error Workflow*; el correo informa el nodo, el mensaje y el enlace a la ejecución.
 - **Retención local:** el nodo `Limpiar ZIPs antiguos` borra de `data/` los zips con 7 o más días, sin tocar el histórico en BigQuery.
-- **Alerta de anomalías (v1.1):** compara `precio_lista` vigente entre el último día y el anterior y avisa por correo ante bajas mayores al 15 % o subas mayores al 30 %. Prueba 2026-12-07 contra 2026-12-08: 0 anomalías.
+- **Alerta de anomalías (v1.1):** compara `precio_lista` vigente entre el último día y el anterior y avisa por correo ante bajas mayores al 15 % o subas mayores al 30 %. Prueba 2026-12-07 contra 2026-12-08: 0 anomalías (umbrales ajustados el 2026-12-13 a bajas de 50 % o más y subas de 100 % o más; ver "Revisión previa a la publicación").
 - **Documentación:** `README.md` inicial.
 
 ### 2.3. Revisión y ajustes posteriores (2026-12-08 y 2026-12-09)

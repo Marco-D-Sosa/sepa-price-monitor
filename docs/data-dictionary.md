@@ -42,7 +42,7 @@
 | Separador de campos | `\|` (pipe) |
 | Encabezado | Primera línea de cada CSV |
 | Pie de archivo | Línea en blanco + `Ultima actualización: <ISO 8601>` (variantes con/sin tilde y mayúsculas). Se descarta toda fila cuya cantidad de campos difiera del encabezado. |
-| Codificación | Mixta: `utf-8-sig` (con BOM) y `utf-8` (sin BOM). Se detecta leyendo los primeros 4.096 bytes antes de abrir el stream. |
+| Codificación | Mixta: `utf-8-sig` (con BOM) y `utf-8` (sin BOM). Se detecta leyendo los primeros 4.096 bytes antes de abrir el stream. Si los bytes no son UTF-8 válido, el cargador cae a cp1252. |
 | Decimales | Punto (`.`). Algunas cadenas omiten el cero inicial (`.60`, `.01`). |
 | IDs y texto | `id_comercio`, `id_bandera`, `id_sucursal` e `id_producto` se almacenan siempre como `STRING` para conservar ceros a la izquierda (`0000077949677`). Se aplica `.strip()` y `''` pasa a `NULL`. |
 | Timestamps | ISO 8601 con offset `-03:00` o `-0300` sin dos puntos (comercio 23), normalizado a `-03:00`. |
@@ -192,7 +192,7 @@ Una fila por zip interno en cada corrida del cargador.
 | `archivo` | Nombre del zip interno. |
 | `id_comercio`, `grupo_sepa` | Extraídos del nombre del archivo (`sepa_1` o `sepa_2`). |
 | `tamano_bytes` | Tamaño del zip interno. |
-| `filas_leidas` | Filas leídas de los tres CSV del zip, sin contar las descartadas por no tener la cantidad de campos del encabezado. |
+| `filas_leidas` | Filas leídas de los tres CSV del zip, sin contar las descartadas por no tener la cantidad de campos del encabezado. En los zips sin sucursales en la zona (SIN_SUCURSALES_ZONA) no se lee productos.csv, así que solo cuentan los otros dos CSV. |
 | `filas_guardadas` | Filas de precios que quedaron en `fact_precios`. |
 | `duracion_seg` | Segundos de procesamiento del zip. |
 | `estado` | `OK`, `SIN_SUCURSALES_ZONA`, `OMITIDO_SEPA2`, `VACIO` o `ERROR_ZIP`. |

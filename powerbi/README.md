@@ -1,9 +1,13 @@
 # Estructura del modelo y catálogo de medidas DAX
 
 **Reporte:** `powerbi/sepa_price_monitor.pbix`
+
 **Medidas (script reproducible):** `powerbi/medidas.tmdl`, exportado desde *TMDL View* en Power BI Desktop. Recrea únicamente la tabla `_medidas` (67 medidas); las vistas, las relaciones y las demás tablas deben existir en el modelo, con los renombres y la tabla de fechas descritos en la sección 1 (*Renombres de columnas y tabla de fechas*).
+
 **Tema visual:** `powerbi/theme.json` (*SEPA Monitor Ejecutivo*).
+
 **Modo de conexión:** importación desde Google BigQuery (`sepa_monitor`), para conservar una instantánea local frente al vencimiento de 60 días de BigQuery Sandbox.
+
 **Fecha de corte de los datos:** 11/12/2026.
 
 ---

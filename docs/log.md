@@ -32,7 +32,7 @@
 - **Período:** inicio aproximado el 2026-12-01. Fue un proceso de varios días de decisiones y estructuración de la idea antes de empezar a construir. Cierre posterior al paquete de referencia `2026-12-04` y anterior al 2026-12-07.
 
 ### 1. Diccionario de datos (`docs/data-dictionary.md`, v1.0)
-- **Estructura del paquete:** 16 zips internos válidos por día (11 `sepa_1` y 5 `sepa_2` el 2026-12-04) más un archivo vacío de 0 KB que el cargador tolera. `sepa_1` y `sepa_2` son dos cortes horarios del mismo día; si un comercio aparece en ambos, prevalece `sepa_2`.
+Estructura del paquete: el 2026-12-04 el paquete tuvo 16 zips internos con dato (11 sepa_1 y 5 sepa_2); luego se midieron entre 15 y 17 por jornada, y un zip de 0 KB apareció solo en 3 jornadas (ver docs/data-dictionary.md). `sepa_1` y `sepa_2` son dos cortes horarios del mismo día; si un comercio aparece en ambos, prevalece `sepa_2`.
 - **Parseo:** separador `|`, codificación mixta (`utf-8` y `utf-8-sig`, detectada leyendo los primeros bytes), decimales con punto (algunas cadenas omiten el cero inicial), pie de archivo que se descarta, IDs siempre como `STRING` para conservar ceros a la izquierda y timestamps normalizados a `-03:00`.
 - **Claves:** unidad de competencia = bandera (`id_comercio` + `id_bandera`); precio diario a nivel `(fecha_paquete, id_comercio, id_bandera, id_sucursal, ean)`; productos comparables entre cadenas solo con `productos_ean = '1'`.
 - **Vigencia:** `productos.csv` no trae fecha por fila; la fecha del precio es `fecha_paquete`. Se marca `datos_vigentes` cuando la última actualización del comercio no supera los 7 días respecto del paquete, para aislar comercios congelados (comercio 11 desde 2021, comercio 47 desde 2025).
